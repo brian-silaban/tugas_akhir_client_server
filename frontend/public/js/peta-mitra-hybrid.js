@@ -56,12 +56,10 @@
 
     const daftarTombolTab = wadahMitra.querySelectorAll('[data-tab-mitra]');
     const daftarPanelTab = wadahMitra.querySelectorAll('[data-panel-mitra]');
-    const indikatorMuat = document.getElementById('indikator-muat-mitra');
     const statusPetaEl = document.getElementById('status-peta-hybrid');
     const kanvasPetaEl = document.getElementById('kanvas-peta-hybrid');
     const pilihRadiusEl = document.getElementById('pilih-radius-mitra');
     const tombolFokusDestinasi = document.getElementById('tombol-fokus-destinasi');
-    const tombolTampilkanSemuaPin = document.getElementById('tombol-tampilkan-semua-pin');
 
     const kelasTabAktif = ['bg-primary', 'text-on-primary', 'shadow-sm'];
     const kelasTabNonAktif = ['bg-surface-container', 'text-on-surface-variant', 'hover:bg-surface-container-high', 'hover:text-on-surface'];
@@ -279,16 +277,19 @@
         const kontrolLegenda = window.L.control({ position: 'bottomleft' });
         kontrolLegenda.onAdd = function () {
             const kotak = window.L.DomUtil.create('div', 'jejaksumut-legenda-peta');
-            kotak.style.background = 'rgba(255, 248, 245, 0.92)';
+            kotak.style.background = 'rgba(255, 248, 245, 0.94)';
             kotak.style.backdropFilter = 'blur(6px)';
-            kotak.style.border = '1px solid rgba(191, 200, 202, 0.75)';
+            kotak.style.border = '1px solid rgba(191, 200, 202, 0.85)';
             kotak.style.borderRadius = '12px';
             kotak.style.padding = '8px 10px';
-            kotak.style.boxShadow = '0 4px 12px rgba(28, 25, 23, 0.08)';
+            kotak.style.boxShadow = '0 4px 12px rgba(28, 25, 23, 0.12)';
             kotak.style.display = 'flex';
             kotak.style.flexDirection = 'column';
             kotak.style.gap = '5px';
             kotak.style.minWidth = '118px';
+            kotak.style.zIndex = '450';
+            kotak.style.marginBottom = '10px';
+            kotak.style.marginLeft = '10px';
             kotak.setAttribute('aria-label', 'Legenda warna pin peta');
 
             const daftarBarisLegenda = [
@@ -364,6 +365,84 @@
         }).addTo(petaHybrid);
     }
 
+    /**
+     * Memeriksa apakah target event berada di dalam elemen kontrol, legenda, atau popup peta.
+     */
+    function apakahDiDalamKontrolPeta(target) {
+        if (!target || typeof target.closest !== 'function') {
+            return false;
+        }
+        return Boolean(target.closest('.jejaksumut-legenda-peta, .leaflet-control, .leaflet-popup'));
+    }
+
+    /**
+     * Memasang interaksi zoom lengkap ala Google Maps:
+     * cubit 2 jari touchpad (ctrl+wheel), klik kanan 2x untuk zoom out, dan sinkronisasi ukuran kanvas.
+     */
+    function pasangInteraksiZoomGoogleMaps() {
+        if (!kanvasPetaEl || !petaHybrid) {
+            return;
+        }
+
+        // Tangkap pinch-to-zoom touchpad laptop (browser mengirim event wheel dengan ctrlKey = true)
+        kanvasPetaEl.addEventListener('wheel', function (event) {
+            if (!event.ctrlKey || !petaHybrid) {
+                return;
+            }
+            if (apakahDiDalamKontrolPeta(event.target)) {
+                return;
+            }
+
+            event.preventDefault();
+            event.stopPropagation();
+
+            const batasBawah = petaHybrid.getMinZoom();
+            const batasAtas = petaHybrid.getMaxZoom();
+            const selisihZoom = Math.max(-0.6, Math.min(0.6, -event.deltaY * 0.015));
+            const zoomTarget = Math.max(batasBawah, Math.min(batasAtas, petaHybrid.getZoom() + selisihZoom));
+            const titikKursor = petaHybrid.mouseEventToContainerPoint(event);
+
+            petaHybrid.setZoomAround(titikKursor, zoomTarget, { animate: false });
+        }, { passive: false, capture: true });
+
+        // Klik kanan 2x cepat di area peta untuk memperkecil (zoom out) seperti Google Maps
+        let waktuKlikKananTerakhir = 0;
+        kanvasPetaEl.addEventListener('contextmenu', function (event) {
+            if (!petaHybrid || apakahDiDalamKontrolPeta(event.target)) {
+                return;
+            }
+
+            const waktuSekarang = Date.now();
+            if (waktuSekarang - waktuKlikKananTerakhir <= 380) {
+                event.preventDefault();
+                waktuKlikKananTerakhir = 0;
+
+                const zoomTarget = Math.max(petaHybrid.getMinZoom(), petaHybrid.getZoom() - 1);
+                const titikKursor = petaHybrid.mouseEventToContainerPoint(event);
+                petaHybrid.setZoomAround(titikKursor, zoomTarget);
+                return;
+            }
+
+            waktuKlikKananTerakhir = waktuSekarang;
+        });
+
+        // Perbarui geometri peta setelah animasi masuk section selesai atau ukuran layar berubah
+        wadahMitra.addEventListener('transitionend', function (event) {
+            if (event.target === wadahMitra && petaHybrid) {
+                petaHybrid.invalidateSize({ pan: false });
+            }
+        });
+
+        if ('ResizeObserver' in window) {
+            const pengamatUkuran = new window.ResizeObserver(function () {
+                if (petaHybrid) {
+                    petaHybrid.invalidateSize({ pan: false });
+                }
+            });
+            pengamatUkuran.observe(kanvasPetaEl);
+        }
+    }
+
     function inisialisasiPetaLeaflet() {
         if (!kanvasPetaEl || typeof window.L === 'undefined') {
             tampilkanStatusPeta('Peta interaktif tidak dapat dimuat pada peramban saat ini.');
@@ -373,7 +452,7 @@
         const pusatAwal = koordinatDestinasi ? [koordinatDestinasi.lat, koordinatDestinasi.lng] : [2.95, 98.95];
         const zoomAwal = koordinatDestinasi ? 13 : 8;
 
-        // Aktifkan interaksi zoom bebas (scroll, double-click, cubit/pinch, kotak drag) seperti Google Maps
+        // Aktifkan interaksi zoom bebas (scroll, double-click, cubit/pinch, kotak drag, keyboard) seperti Google Maps
         petaHybrid = window.L.map(kanvasPetaEl, {
             center: pusatAwal,
             zoom: zoomAwal,
@@ -381,8 +460,21 @@
             doubleClickZoom: true,
             touchZoom: true,
             boxZoom: true,
+            keyboard: true,
             zoomControl: true,
+            zoomSnap: 0.25,
+            zoomDelta: 0.5,
+            wheelDebounceTime: 20,
+            wheelPxPerZoomLevel: 90,
+            minZoom: 5,
+            maxZoom: 19,
         });
+
+        petaHybrid.scrollWheelZoom?.enable();
+        petaHybrid.doubleClickZoom?.enable();
+        petaHybrid.touchZoom?.enable();
+        petaHybrid.boxZoom?.enable();
+        petaHybrid.keyboard?.enable();
 
         window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
@@ -411,6 +503,7 @@
 
         tambahkanLegendaDalamPeta();
         perbaruiLingkaranRadiusPeta();
+        pasangInteraksiZoomGoogleMaps();
     }
 
     function tampilkanStatusPeta(teks) {
@@ -441,7 +534,7 @@
         }
     }
 
-    function sesuaikanBatasPeta(termasukSemuaJarak) {
+    function sesuaikanBatasPeta() {
         if (!petaHybrid || typeof window.L === 'undefined') {
             return;
         }
@@ -456,7 +549,7 @@
             if (!entriPin || !entriPin.marker) {
                 return;
             }
-            if (!termasukSemuaJarak && entriPin.kodeMitra !== kodeTabAktif) {
+            if (entriPin.kodeMitra !== kodeTabAktif) {
                 return;
             }
             const pos = entriPin.marker.getLatLng();
@@ -464,7 +557,7 @@
         });
 
         if (daftarTitik.length === 1) {
-            if (!termasukSemuaJarak && lingkaranRadius) {
+            if (lingkaranRadius) {
                 petaHybrid.fitBounds(lingkaranRadius.getBounds(), { padding: [24, 24], maxZoom: 14 });
                 return;
             }
@@ -546,7 +639,7 @@
         });
 
         if (sesuaikanPeta) {
-            sesuaikanBatasPeta(false);
+            sesuaikanBatasPeta();
         }
     }
 
@@ -1083,42 +1176,6 @@
     }
 
     /**
-     * Memperbarui teks ringkasan jumlah kategori layanan yang tampil sesuai radius aktif.
-     */
-    function perbaruiIndikatorStatusMitra() {
-        if (!indikatorMuat) {
-            return;
-        }
-
-        const daftarKode = Object.keys(hasilPerMitra);
-        const jumlahAktif = daftarKode.filter(function (kode) {
-            return hasilPerMitra[kode] && hasilPerMitra[kode].jumlahItem > 0;
-        }).length;
-        const jumlahSemuaWilayah = daftarKode.filter(function (kode) {
-            return hasilPerMitra[kode] && hasilPerMitra[kode].jumlahTotal > 0;
-        }).length;
-
-        indikatorMuat.replaceChildren();
-        const titik = document.createElement('span');
-        titik.className = jumlahAktif > 0 ? 'w-2 h-2 rounded-full bg-secondary' : 'w-2 h-2 rounded-full bg-amber-500';
-        titik.setAttribute('aria-hidden', 'true');
-
-        const teks = document.createElement('span');
-        if (jumlahAktif > 0) {
-            teks.textContent = typeof radiusAktifKm === 'number'
-                ? jumlahAktif + ' kategori layanan dalam radius ' + radiusAktifKm + ' km'
-                : jumlahAktif + ' kategori layanan siap dijelajahi';
-        } else if (typeof radiusAktifKm === 'number' && jumlahSemuaWilayah > 0) {
-            teks.textContent = '0 layanan dalam radius ' + radiusAktifKm + ' km (' + jumlahSemuaWilayah + ' kategori di Semua Wilayah)';
-        } else {
-            teks.textContent = 'Belum ada layanan mitra tersedia';
-        }
-
-        indikatorMuat.appendChild(titik);
-        indikatorMuat.appendChild(teks);
-    }
-
-    /**
      * Menerapkan perubahan filter radius (km) pada lingkaran peta, pin marker, dan daftar kartu mitra.
      */
     function terapkanPerubahanRadius(nilaiMentah) {
@@ -1145,8 +1202,7 @@
             }
         });
 
-        perbaruiIndikatorStatusMitra();
-        sesuaikanBatasPeta(false);
+        sesuaikanBatasPeta();
     }
 
     function renderPanelMitra(kodeMitra, dataMitra, gagalMuat) {
@@ -1167,17 +1223,26 @@
                     salinan.latitude = null;
                     salinan.longitude = null;
                     salinan.koordinat_valid = false;
+                    salinan.jarak_km = null;
                 } else {
                     salinan.latitude = koor.lat;
                     salinan.longitude = koor.lng;
                     salinan.koordinat_valid = true;
-                    if (typeof salinan.jarak_km !== 'number' && koordinatDestinasi) {
+
+                    // Pastikan jarak_km berupa angka valid atau hitung ulang dari koordinat destinasi
+                    const jarakMentah = salinan.jarak_km;
+                    const jarakValid = jarakMentah !== null && jarakMentah !== '' && Number.isFinite(Number(jarakMentah));
+                    if (jarakValid) {
+                        salinan.jarak_km = Number(jarakMentah);
+                    } else if (koordinatDestinasi) {
                         salinan.jarak_km = hitungJarakKmJs(
                             koordinatDestinasi.lat,
                             koordinatDestinasi.lng,
                             koor.lat,
                             koor.lng
                         );
+                    } else {
+                        salinan.jarak_km = null;
                     }
                 }
                 return salinan;
@@ -1383,8 +1448,7 @@
             }
         }
 
-        sesuaikanBatasPeta(false);
-        perbaruiIndikatorStatusMitra();
+        sesuaikanBatasPeta();
     }
 
     daftarTombolTab.forEach(function (tombol) {
@@ -1403,11 +1467,6 @@
     }
     if (tombolFokusDestinasi) {
         tombolFokusDestinasi.addEventListener('click', fokusKeDestinasiUtama);
-    }
-    if (tombolTampilkanSemuaPin) {
-        tombolTampilkanSemuaPin.addEventListener('click', function () {
-            sesuaikanBatasPeta(true);
-        });
     }
 
     inisialisasiPetaLeaflet();

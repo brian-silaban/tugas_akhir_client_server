@@ -1,9 +1,26 @@
 <?= $this->extend('layout/main') ?>
 
 <?= $this->section('aset_head') ?>
-<link rel="stylesheet" href="<?= base_url('css/leaflet.css') ?>" />
-<script src="<?= base_url('js/leaflet.js') ?>" defer></script>
-<script src="<?= base_url('js/peta-mitra-hybrid.js') ?>" defer></script>
+<?php
+// Tambahkan versi berbasis waktu modifikasi file agar cache browser selalu memuat skrip terbaru
+$ambilVersiAset = static function (string $jalurRelatif): string {
+    $jalurLengkap = FCPATH . ltrim($jalurRelatif, '/');
+    if (is_file($jalurLengkap)) {
+        $waktuModifikasi = filemtime($jalurLengkap);
+        if ($waktuModifikasi !== false) {
+            return (string) $waktuModifikasi;
+        }
+    }
+    return (string) time();
+};
+
+$versiCssLeaflet = $ambilVersiAset('css/leaflet.css');
+$versiJsLeaflet  = $ambilVersiAset('js/leaflet.js');
+$versiJsHybrid   = $ambilVersiAset('js/peta-mitra-hybrid.js');
+?>
+<link rel="stylesheet" href="<?= base_url('css/leaflet.css?v=' . $versiCssLeaflet) ?>" />
+<script src="<?= base_url('js/leaflet.js?v=' . $versiJsLeaflet) ?>" defer></script>
+<script src="<?= base_url('js/peta-mitra-hybrid.js?v=' . $versiJsHybrid) ?>" defer></script>
 <?= $this->endSection() ?>
 
 <?= $this->section('konten') ?>

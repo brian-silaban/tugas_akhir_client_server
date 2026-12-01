@@ -70,28 +70,17 @@ $konfigurasiHybrid = [
     aria-label="Peta Hybrid dan Rekomendasi Layanan Mitra Sumatera Utara"
 >
     <!-- Header Seksi Layanan Pendukung Perjalanan -->
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-            <span class="font-label-caps text-label-caps text-primary uppercase inline-flex items-center gap-1.5">
-                <span class="material-symbols-outlined text-sm" aria-hidden="true">hub</span>
-                Layanan Pendukung &amp; Peta Sekitar
-            </span>
-            <h2 class="font-headline-md text-headline-md text-on-surface mt-1.5">
-                Layanan Mitra Sekitar <?= esc($kotaAktif) ?>
-            </h2>
-            <p class="font-body-md text-body-md text-on-surface-variant mt-1">
-                Klik pin di peta atau pilih kartu layanan di bawah untuk melihat lokasi penginapan, transportasi, kuliner, dan pemandu wisata.
-            </p>
-        </div>
-
-        <span
-            id="indikator-muat-mitra"
-            class="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant px-3 py-1.5 rounded-full bg-surface-container shrink-0 self-start sm:self-auto tabular-nums"
-            aria-live="polite"
-        >
-            <span class="w-2 h-2 rounded-full bg-primary animate-pulse" aria-hidden="true"></span>
-            <span>Memuat 4 layanan mitra...</span>
+    <div>
+        <span class="font-label-caps text-label-caps text-primary uppercase inline-flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-sm" aria-hidden="true">hub</span>
+            Layanan Pendukung &amp; Peta Sekitar
         </span>
+        <h2 class="font-headline-md text-headline-md text-on-surface mt-1.5">
+            Layanan Mitra Sekitar <?= esc($kotaAktif) ?>
+        </h2>
+        <p class="font-body-md text-body-md text-on-surface-variant mt-1">
+            Klik pin di peta atau pilih kartu layanan di bawah untuk melihat lokasi penginapan, transportasi, kuliner, dan pemandu wisata.
+        </p>
     </div>
 
     <!-- Kontainer Peta Interaktif Hybrid (Leaflet.js) -->
@@ -123,20 +112,13 @@ $konfigurasiHybrid = [
                     <span class="material-symbols-outlined text-sm text-tertiary-container" aria-hidden="true">my_location</span>
                     <span>Fokus Destinasi</span>
                 </button>
-                <button
-                    type="button"
-                    id="tombol-tampilkan-semua-pin"
-                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-primary/50 text-primary hover:bg-primary hover:text-on-primary text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                    <span class="material-symbols-outlined text-sm" aria-hidden="true">zoom_out_map</span>
-                    <span>Semua Pin</span>
-                </button>
             </div>
         </div>
 
         <div
             id="kanvas-peta-hybrid"
-            class="w-full h-80 sm:h-96 rounded-xl overflow-hidden border border-surface-variant/60 bg-surface-container relative z-0"
+            tabindex="0"
+            class="w-full h-80 sm:h-96 rounded-xl overflow-hidden border border-surface-variant/60 bg-surface-container relative z-0 touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             role="region"
             aria-label="Peta interaktif destinasi dan layanan mitra"
         ></div>
