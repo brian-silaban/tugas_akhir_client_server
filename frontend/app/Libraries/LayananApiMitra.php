@@ -90,13 +90,13 @@ class LayananApiMitra
             ];
         }
 
-        // Batasi timeout 1–4 detik agar halaman detail wisata tetap cepat saat mitra lambat/offline
+        // Batasi timeout 1–8 detik (panggilan berjalan paralel di browser lewat Promise.allSettled)
         if ($batasWaktuDetik !== null) {
             $waktuMentah = $batasWaktuDetik;
         } else {
-            $waktuMentah = (int) env('PARTNER_API_TIMEOUT', 3);
+            $waktuMentah = (int) env('PARTNER_API_TIMEOUT', 5);
         }
-        $this->batasWaktuDetik = max(1, min(4, $waktuMentah));
+        $this->batasWaktuDetik = max(1, min(8, $waktuMentah));
 
         // Aktifkan atau nonaktifkan fallback data simulasi Sumatera Utara
         if ($modeCadanganMock !== null) {
@@ -341,6 +341,13 @@ class LayananApiMitra
                     }
 
                     if ($daftarTernormalisasi !== []) {
+                        [$wisataLat, $wisataLng] = $this->tentukanKoordinatWisata($konteksDestinasi, [], $kotaPencarian);
+                        $daftarTernormalisasi   = $this->urutkanItemBerdasarkanJarak(
+                            $daftarTernormalisasi,
+                            $wisataLat,
+                            $wisataLng
+                        );
+
                         $hasilLive = [
                             'kode_mitra'        => $kodeMitra,
                             'nama_layanan'      => $infoMitra['nama_layanan'],
@@ -373,7 +380,8 @@ class LayananApiMitra
                 $kodeMitra,
                 $kotaPencarian,
                 $kotaAsli,
-                $batasAman
+                $batasAman,
+                $konteksDestinasi
             );
 
             if ($daftarSimulasi !== []) {
@@ -752,19 +760,28 @@ class LayananApiMitra
                         continue;
                     }
 
+                    $koordinatSimpul = $this->validasiKoordinat(
+                        $ruteInfo['tujuan']['latitude'] ?? ($lokasiTujuanTerdekat['latitude'] ?? null),
+                        $ruteInfo['tujuan']['longitude'] ?? ($lokasiTujuanTerdekat['longitude'] ?? null)
+                    );
+
                     $daftarKartu[] = [
-                        'nama'          => trim((string) ($opsi['penyedia'] ?? 'Armada Mitra')) . ' (' . $namaTujuan . ')',
-                        'sub_label'     => trim((string) ($opsi['jenis_transport'] ?? 'Transportasi')),
-                        'kota'          => $kotaPencarian,
-                        'alamat'        => $namaAsal . ' → ' . $namaTujuan . ' (' . number_format($jarakKm, 1, ',', '.') . ' km)',
-                        'harga'         => (int) ($opsi['estimasi_tarif'] ?? 0),
-                        'satuan_harga'  => '/ perjalanan',
-                        'rating'        => 4.8,
-                        'jumlah_ulasan' => 42,
-                        'kontak'        => 'Jadwal aktif ' . trim((string) ($opsi['jam_berlaku'] ?? '06:00 - 21:00')),
-                        'deskripsi'     => 'Tarif dihitung langsung dari REST API Transportasi (' . $jarakKm . ' km dari titik berangkat, jadwal 08:30).',
-                        'foto'          => $this->ambilFotoBawaanMitra('transportasi'),
-                        'url_eksternal' => null,
+                        'nama'            => trim((string) ($opsi['penyedia'] ?? 'Armada Mitra')) . ' (' . $namaTujuan . ')',
+                        'sub_label'       => trim((string) ($opsi['jenis_transport'] ?? 'Transportasi')),
+                        'kota'            => $kotaPencarian,
+                        'alamat'          => $namaAsal . ' → ' . $namaTujuan . ' (' . number_format($jarakKm, 1, ',', '.') . ' km)',
+                        'latitude'        => $koordinatSimpul[0] ?? null,
+                        'longitude'       => $koordinatSimpul[1] ?? null,
+                        'koordinat_valid' => $koordinatSimpul !== null,
+                        'jarak_km'        => $jarakKeWisataKm > 0 ? round($jarakKeWisataKm, 2) : null,
+                        'harga'           => (int) ($opsi['estimasi_tarif'] ?? 0),
+                        'satuan_harga'    => '/ perjalanan',
+                        'rating'          => 4.8,
+                        'jumlah_ulasan'   => 42,
+                        'kontak'          => 'Jadwal aktif ' . trim((string) ($opsi['jam_berlaku'] ?? '06:00 - 21:00')),
+                        'deskripsi'       => 'Tarif dihitung langsung dari REST API Transportasi (' . $jarakKm . ' km dari titik berangkat, jadwal 08:30).',
+                        'foto'            => $this->ambilFotoBawaanMitra('transportasi'),
+                        'url_eksternal'   => null,
                     ];
                 }
             }
@@ -787,7 +804,10 @@ class LayananApiMitra
             $kartuRekomLokal = $this->ubahRekomendasiWisataKeKartu(
                 $hasilRekomLokal['isi'],
                 $kotaPencarian,
-                'Rute Dari Pusat Kota Medan'
+                'Rute Dari Pusat Kota Medan',
+                $lokasiTujuanTerdekat,
+                $wisataLat,
+                $wisataLng
             );
             foreach ($kartuRekomLokal as $kartu) {
                 if (count($daftarKartu) >= $batasItem) {
@@ -815,7 +835,10 @@ class LayananApiMitra
                 $kartuNasional = $this->ubahRekomendasiWisataKeKartu(
                     $hasilRekomNasional['isi'],
                     $kotaPencarian,
-                    'Rute Udara + Darat (Dari Jakarta CGK)'
+                    'Rute Udara + Darat (Dari Jakarta CGK)',
+                    $lokasiTujuanTerdekat,
+                    $wisataLat,
+                    $wisataLng
                 );
                 foreach ($kartuNasional as $kartu) {
                     if (count($daftarKartu) >= $batasItem) {
@@ -835,6 +858,8 @@ class LayananApiMitra
                 'alasan_fallback' => 'API mitra transportasi belum mengembalikan rekomendasi rute untuk koordinat ini.',
             ];
         }
+
+        $daftarKartu = $this->urutkanItemBerdasarkanJarak($daftarKartu, $wisataLat, $wisataLng);
 
         return [
             'berhasil' => true,
@@ -866,11 +891,18 @@ class LayananApiMitra
     /**
      * Mengubah hasil endpoint /api/transport/rekomendasi-wisata menjadi daftar kartu seragam.
      *
-     * @param array<string, mixed> $isiJson
+     * @param array<string, mixed>      $isiJson
+     * @param array<string, mixed>|null $lokasiTujuanDefault
      * @return list<array<string, mixed>>
      */
-    private function ubahRekomendasiWisataKeKartu(array $isiJson, string $kotaPencarian, string $labelAsal): array
-    {
+    private function ubahRekomendasiWisataKeKartu(
+        array $isiJson,
+        string $kotaPencarian,
+        string $labelAsal,
+        ?array $lokasiTujuanDefault = null,
+        ?float $wisataLat = null,
+        ?float $wisataLng = null
+    ): array {
         $data = is_array($isiJson['data'] ?? null) ? $isiJson['data'] : [];
         $pergi = is_array($data['rute_perjalanan']['pergi'] ?? null) ? $data['rute_perjalanan']['pergi'] : [];
 
@@ -884,7 +916,7 @@ class LayananApiMitra
                 continue;
             }
 
-            $opsiPertama   = is_array($segmen['opsi_armada'][0] ?? null) ? $segmen['opsi_armada'][0] : [];
+            $opsiPertama    = is_array($segmen['opsi_armada'][0] ?? null) ? $segmen['opsi_armada'][0] : [];
             $titikBerangkat = (string) ($segmen['titik_berangkat']['nama_lokasi'] ?? '');
             $titikTiba      = (string) ($segmen['titik_tiba']['nama_lokasi'] ?? '');
             $jarakKm        = (float) ($segmen['jarak_km'] ?? 0);
@@ -892,19 +924,36 @@ class LayananApiMitra
             $penyedia       = trim((string) ($opsiPertama['penyedia'] ?? $jenisSegmen));
             $jamBerlaku     = trim((string) ($opsiPertama['jam_berlaku'] ?? '06:00 - 21:00'));
 
+            // Ambil koordinat simpul tiba (atau simpul berangkat / tujuan terdekat) untuk pin peta hybrid
+            $koordinatSegmen = $this->validasiKoordinat(
+                $segmen['titik_tiba']['latitude'] ?? ($segmen['titik_berangkat']['latitude'] ?? ($lokasiTujuanDefault['latitude'] ?? null)),
+                $segmen['titik_tiba']['longitude'] ?? ($segmen['titik_berangkat']['longitude'] ?? ($lokasiTujuanDefault['longitude'] ?? null))
+            );
+
+            $jarakKeWisata = null;
+            if (isset($segmen['jarak_ke_lokasi_wisata_km']) && is_numeric($segmen['jarak_ke_lokasi_wisata_km'])) {
+                $jarakKeWisata = round((float) $segmen['jarak_ke_lokasi_wisata_km'], 2);
+            } elseif ($koordinatSegmen !== null && $wisataLat !== null && $wisataLng !== null) {
+                $jarakKeWisata = $this->hitungJarakKm($wisataLat, $wisataLng, $koordinatSegmen[0], $koordinatSegmen[1]);
+            }
+
             $daftarKartu[] = [
-                'nama'          => $penyedia . ' — ' . $labelAsal,
-                'sub_label'     => trim((string) ($opsiPertama['jenis_transport'] ?? $jenisSegmen)),
-                'kota'          => $kotaPencarian,
-                'alamat'        => $titikBerangkat . ' → ' . $titikTiba . ' (' . number_format($jarakKm, 1, ',', '.') . ' km)',
-                'harga'         => (int) ($segmen['tarif_termurah'] ?? ($opsiPertama['estimasi_tarif'] ?? 0)),
-                'satuan_harga'  => '/ perjalanan',
-                'rating'        => 4.8,
-                'jumlah_ulasan' => 56,
-                'kontak'        => 'Jadwal aktif ' . $jamBerlaku,
-                'deskripsi'     => (string) ($segmen['deskripsi'] ?? 'Rekomendasi rute menuju objek wisata.'),
-                'foto'          => $this->ambilFotoBawaanMitra('transportasi'),
-                'url_eksternal' => null,
+                'nama'            => $penyedia . ' — ' . $labelAsal,
+                'sub_label'       => trim((string) ($opsiPertama['jenis_transport'] ?? $jenisSegmen)),
+                'kota'            => $kotaPencarian,
+                'alamat'          => $titikBerangkat . ' → ' . $titikTiba . ' (' . number_format($jarakKm, 1, ',', '.') . ' km)',
+                'latitude'        => $koordinatSegmen[0] ?? null,
+                'longitude'       => $koordinatSegmen[1] ?? null,
+                'koordinat_valid' => $koordinatSegmen !== null,
+                'jarak_km'        => $jarakKeWisata,
+                'harga'           => (int) ($segmen['tarif_termurah'] ?? ($opsiPertama['estimasi_tarif'] ?? 0)),
+                'satuan_harga'    => '/ perjalanan',
+                'rating'          => 4.8,
+                'jumlah_ulasan'   => 56,
+                'kontak'          => 'Jadwal aktif ' . $jamBerlaku,
+                'deskripsi'       => (string) ($segmen['deskripsi'] ?? 'Rekomendasi rute menuju objek wisata.'),
+                'foto'            => $this->ambilFotoBawaanMitra('transportasi'),
+                'url_eksternal'   => null,
             ];
         }
 
@@ -921,6 +970,36 @@ class LayananApiMitra
         $urlBersih   = (string) preg_replace($polaAkhiran, '', $urlBersih);
 
         return rtrim($urlBersih, '/');
+    }
+
+    /**
+     * Memvalidasi koordinat GPS numerik agar nilai kosong, NaN, atau di luar rentang bumi
+     * tidak membuat peta error.
+     *
+     * @return array{0: float, 1: float}|null
+     */
+    private function validasiKoordinat(mixed $lintangMentah, mixed $bujurMentah): ?array
+    {
+        if (! is_numeric($lintangMentah) || ! is_numeric($bujurMentah)) {
+            return null;
+        }
+
+        $lintang = (float) $lintangMentah;
+        $bujur   = (float) $bujurMentah;
+
+        if (! is_finite($lintang) || ! is_finite($bujur)) {
+            return null;
+        }
+
+        if ($lintang < -90.0 || $lintang > 90.0 || $bujur < -180.0 || $bujur > 180.0) {
+            return null;
+        }
+
+        if ($lintang === 0.0 && $bujur === 0.0) {
+            return null;
+        }
+
+        return [$lintang, $bujur];
     }
 
     /**
@@ -942,6 +1021,68 @@ class LayananApiMitra
     }
 
     /**
+     * Menyeragamkan validasi koordinat + jarak tiap kartu lalu mengurutkan dari jarak terdekat.
+     *
+     * @param list<array<string, mixed>> $daftarItem
+     * @return list<array<string, mixed>>
+     */
+    private function urutkanItemBerdasarkanJarak(array $daftarItem, ?float $wisataLat, ?float $wisataLng): array
+    {
+        $koordinatWisataValid = $this->validasiKoordinat($wisataLat, $wisataLng);
+        $daftarTerolah        = [];
+
+        foreach ($daftarItem as $indeksAsli => $item) {
+            $koordinatItem = $this->validasiKoordinat(
+                $item['latitude'] ?? null,
+                $item['longitude'] ?? null
+            );
+
+            if ($koordinatItem !== null) {
+                $item['latitude']        = $koordinatItem[0];
+                $item['longitude']       = $koordinatItem[1];
+                $item['koordinat_valid'] = true;
+
+                if (isset($item['jarak_km']) && is_numeric($item['jarak_km']) && (float) $item['jarak_km'] >= 0) {
+                    $item['jarak_km'] = round((float) $item['jarak_km'], 2);
+                } elseif ($koordinatWisataValid !== null) {
+                    $item['jarak_km'] = $this->hitungJarakKm(
+                        $koordinatWisataValid[0],
+                        $koordinatWisataValid[1],
+                        $koordinatItem[0],
+                        $koordinatItem[1]
+                    );
+                } else {
+                    $item['jarak_km'] = null;
+                }
+            } else {
+                $item['latitude']        = null;
+                $item['longitude']       = null;
+                $item['koordinat_valid'] = false;
+                $item['jarak_km']        = (isset($item['jarak_km']) && is_numeric($item['jarak_km']) && (float) $item['jarak_km'] >= 0)
+                    ? round((float) $item['jarak_km'], 2)
+                    : null;
+            }
+
+            $daftarTerolah[] = [
+                'indeks' => $indeksAsli,
+                'jarak'  => $item['jarak_km'] ?? 999999.0,
+                'item'   => $item,
+            ];
+        }
+
+        usort($daftarTerolah, static function (array $barisA, array $barisB): int {
+            $bandingJarak = $barisA['jarak'] <=> $barisB['jarak'];
+            if ($bandingJarak !== 0) {
+                return $bandingJarak;
+            }
+
+            return $barisA['indeks'] <=> $barisB['indeks'];
+        });
+
+        return array_map(static fn (array $entri): array => $entri['item'], $daftarTerolah);
+    }
+
+    /**
      * Menentukan koordinat acuan wisata dari data destinasi atau pencarian nama kota.
      *
      * @param array<string, mixed>|null       $konteksDestinasi
@@ -957,18 +1098,26 @@ class LayananApiMitra
             $koordinatBersarang = is_array($konteksDestinasi['koordinat'] ?? null)
                 ? $konteksDestinasi['koordinat']
                 : [];
-            $lintang = (float) ($koordinatBersarang['garis_lintang'] ?? ($konteksDestinasi['garis_lintang'] ?? 0));
-            $bujur   = (float) ($koordinatBersarang['garis_bujur'] ?? ($konteksDestinasi['garis_bujur'] ?? 0));
+            $koordinatValid = $this->validasiKoordinat(
+                $koordinatBersarang['garis_lintang'] ?? ($konteksDestinasi['garis_lintang'] ?? null),
+                $koordinatBersarang['garis_bujur'] ?? ($konteksDestinasi['garis_bujur'] ?? null)
+            );
 
-            if ($lintang !== 0.0 && $bujur !== 0.0) {
-                return [$lintang, $bujur];
+            if ($koordinatValid !== null) {
+                return $koordinatValid;
             }
         }
 
         $kataKota = strtolower($kotaPencarian);
         foreach ($lokasiSumut as $lokasi) {
             if (str_contains(strtolower($lokasi['nama_lokasi']), $kataKota)) {
-                return [(float) $lokasi['latitude'], (float) $lokasi['longitude']];
+                $koordinatLokasi = $this->validasiKoordinat(
+                    $lokasi['latitude'] ?? null,
+                    $lokasi['longitude'] ?? null
+                );
+                if ($koordinatLokasi !== null) {
+                    return $koordinatLokasi;
+                }
             }
         }
 
@@ -1056,7 +1205,7 @@ class LayananApiMitra
     ): array {
         $baseUrl      = $this->ambilBaseUrlPenginapan($infoMitra['url_api']);
         $apiKey       = $infoMitra['api_key'] ?? '';
-        $batasTimeout = $this->batasWaktuDetik;
+        $batasTimeout = max($this->batasWaktuDetik, 6);
         $urlTujuan    = $baseUrl . '/hotels?limit=30&page=1';
 
         [$wisataLat, $wisataLng] = $this->tentukanKoordinatWisata($konteksDestinasi, [], $kotaPencarian);
@@ -1129,17 +1278,19 @@ class LayananApiMitra
             if (! is_array($itemHotel)) {
                 continue;
             }
-            $latHotel = (float) ($itemHotel['latitude'] ?? 0);
-            $lngHotel = (float) ($itemHotel['longitude'] ?? 0);
-            $jarakKm  = null;
+            $koordinatHotel = $this->validasiKoordinat(
+                $itemHotel['latitude'] ?? null,
+                $itemHotel['longitude'] ?? null
+            );
+            $jarakKm = null;
 
-            if ($latHotel !== 0.0 && $lngHotel !== 0.0) {
-                $jarakKm = $this->hitungJarakKm($wisataLat, $wisataLng, $latHotel, $lngHotel);
+            if ($koordinatHotel !== null) {
+                $jarakKm = $this->hitungJarakKm($wisataLat, $wisataLng, $koordinatHotel[0], $koordinatHotel[1]);
             }
 
             $daftarDenganJarak[] = [
-                'hotel'    => $itemHotel,
-                'jarak_km' => $jarakKm ?? 9999.0,
+                'hotel'      => $itemHotel,
+                'jarak_km'   => $jarakKm ?? 9999.0,
                 'jarak_asli' => $jarakKm,
             ];
         }
@@ -1161,6 +1312,8 @@ class LayananApiMitra
                 $apakahTransit
             );
         }
+
+        $daftarKartu = $this->urutkanItemBerdasarkanJarak($daftarKartu, $wisataLat, $wisataLng);
 
         return [
             'berhasil' => true,
@@ -1310,6 +1463,11 @@ class LayananApiMitra
             $deskripsi .= ' Ulasan pilihan: "' . trim((string) $ulasanUnggulan['judul']) . '".';
         }
 
+        $koordinatHotel = $this->validasiKoordinat(
+            $hotel['latitude'] ?? null,
+            $hotel['longitude'] ?? null
+        );
+
         return [
             'id'                => $idHotel,
             'nama'              => $namaHotel,
@@ -1318,8 +1476,9 @@ class LayananApiMitra
             'kota'              => $kecamatan !== '' ? $kecamatan . ', ' . $kota : $kota,
             'kecamatan'         => $kecamatan,
             'alamat'            => $alamat,
-            'latitude'          => (float) ($hotel['latitude'] ?? 0),
-            'longitude'         => (float) ($hotel['longitude'] ?? 0),
+            'latitude'          => $koordinatHotel[0] ?? null,
+            'longitude'         => $koordinatHotel[1] ?? null,
+            'koordinat_valid'   => $koordinatHotel !== null,
             'jarak_km'          => $jarakKm,
             'harga'             => 0,
             'satuan_harga'      => '',
@@ -1380,7 +1539,7 @@ class LayananApiMitra
     ): array {
         $baseUrl      = $this->ambilBaseUrlKuliner($infoMitra['url_api']);
         $apiKey       = $infoMitra['api_key'] ?? '';
-        $batasTimeout = $this->batasWaktuDetik;
+        $batasTimeout = max($this->batasWaktuDetik, 6);
 
         [$wisataLat, $wisataLng] = $this->tentukanKoordinatWisata($konteksDestinasi, [], $kotaPencarian);
         // Hitung jarak dari pusat Kota Medan untuk membedakan kuliner terdekat vs persinggahan Medan
@@ -1474,7 +1633,13 @@ class LayananApiMitra
         $daftarKartu = [];
         foreach (array_slice($daftarRestoranMentah, 0, $batasItem) as $restoran) {
             if (is_array($restoran)) {
-                $daftarKartu[] = $this->normalisasiKulinerMedan($restoran, $baseUrl, $modeTransit);
+                $daftarKartu[] = $this->normalisasiKulinerMedan(
+                    $restoran,
+                    $baseUrl,
+                    $modeTransit,
+                    $wisataLat,
+                    $wisataLng
+                );
             }
         }
 
@@ -1487,6 +1652,8 @@ class LayananApiMitra
                 'alasan_fallback' => 'Data restoran dari mitra Kuliner Khas Medan tidak memiliki format valid.',
             ];
         }
+
+        $daftarKartu = $this->urutkanItemBerdasarkanJarak($daftarKartu, $wisataLat, $wisataLng);
 
         $deskripsiLayanan = $modeTransit
             ? 'Pilihan kuliner khas Kota Medan dari mitra Kuliner Khas Medan untuk persinggahan sebelum atau sesudah perjalanan ke ' . $kotaPencarian . '.'
@@ -1574,13 +1741,22 @@ class LayananApiMitra
     private function normalisasiKulinerMedan(
         array $restoran,
         string $baseUrlApi,
-        bool $modeTransit = false
+        bool $modeTransit = false,
+        ?float $wisataLat = null,
+        ?float $wisataLng = null
     ): array {
         $namaRestoran = trim((string) ($restoran['nama'] ?? 'Kuliner Khas Medan'));
         $kategori     = trim((string) ($restoran['kategori'] ?? ''));
         $jenisMasakan = trim((string) ($restoran['jenis_masakan'] ?? ''));
         $kecamatan    = trim((string) ($restoran['kecamatan'] ?? ''));
         $alamat       = trim((string) ($restoran['alamat'] ?? ($kecamatan !== '' ? $kecamatan . ', Medan' : 'Kota Medan')));
+
+        // Ekstrak & validasi koordinat GPS restoran (format bersarang lokasi.lat/lng atau datar)
+        $lokasiRestoran    = is_array($restoran['lokasi'] ?? null) ? $restoran['lokasi'] : [];
+        $koordinatRestoran = $this->validasiKoordinat(
+            $lokasiRestoran['lat'] ?? ($lokasiRestoran['latitude'] ?? ($restoran['latitude'] ?? ($restoran['lat'] ?? null))),
+            $lokasiRestoran['lng'] ?? ($lokasiRestoran['longitude'] ?? ($restoran['longitude'] ?? ($restoran['lng'] ?? null)))
+        );
 
         $ratingWeb    = $restoran['rating_web'] ?? null;
         $ulasanWeb    = (int) ($restoran['jumlah_ulasan_web'] ?? 0);
@@ -1611,10 +1787,26 @@ class LayananApiMitra
             $subLabel = $kategori !== '' ? $kategori : 'Kuliner Khas Medan';
         }
 
-        $jarakRaw   = $restoran['jarak_km'] ?? null;
-        $teksJarak  = ($jarakRaw !== null && is_numeric($jarakRaw))
-            ? number_format((float) $jarakRaw, 1, ',', '.') . ' km dari lokasi wisata'
-            : '';
+        $jarakKm  = null;
+        $jarakRaw = $restoran['jarak_km'] ?? null;
+        if ($jarakRaw !== null && is_numeric($jarakRaw)) {
+            $jarakKm = round((float) $jarakRaw, 2);
+        } elseif ($koordinatRestoran !== null && $wisataLat !== null && $wisataLng !== null) {
+            $jarakKm = $this->hitungJarakKm(
+                $wisataLat,
+                $wisataLng,
+                $koordinatRestoran[0],
+                $koordinatRestoran[1]
+            );
+        }
+
+        $teksJarak = '';
+        if ($jarakKm !== null) {
+            $angkaJarak = number_format($jarakKm, 1, ',', '.');
+            $teksJarak  = $modeTransit
+                ? 'Sekitar ' . $angkaJarak . ' km (Kuliner Medan)'
+                : $angkaJarak . ' km dari lokasi wisata';
+        }
 
         $infoHalalRaw = trim((string) ($restoran['info_halal'] ?? ''));
         $teksHalal    = '';
@@ -1651,6 +1843,10 @@ class LayananApiMitra
             'sub_label'         => $subLabel,
             'kota'              => $kecamatan !== '' ? $kecamatan . ', Medan' : 'Medan',
             'alamat'            => $alamat,
+            'latitude'          => $koordinatRestoran[0] ?? null,
+            'longitude'         => $koordinatRestoran[1] ?? null,
+            'koordinat_valid'   => $koordinatRestoran !== null,
+            'jarak_km'          => $jarakKm,
             'harga'             => $hargaMin,
             'satuan_harga'      => '/ porsi',
             'label_tarif'       => 'Kisaran Harga',
@@ -1850,7 +2046,7 @@ class LayananApiMitra
 
         $fotoMentah = (string) $this->ambilNilaiPertama(
             $itemMentah,
-            ['foto', 'foto_utama', 'url_foto', 'gambar', 'image', 'thumbnail'],
+            ['foto', 'foto_url', 'foto_utama', 'url_foto', 'gambar', 'image', 'thumbnail'],
             ''
         );
         $foto = trim($fotoMentah) !== '' ? trim($fotoMentah) : $this->ambilFotoBawaanMitra($infoMitra['kode_mitra']);
@@ -1862,19 +2058,34 @@ class LayananApiMitra
             $urlEksternalBersih = null;
         }
 
+        $lokasiNested    = is_array($itemMentah['lokasi'] ?? null) ? $itemMentah['lokasi'] : [];
+        $koordinatNested = is_array($itemMentah['koordinat'] ?? null) ? $itemMentah['koordinat'] : [];
+        $lintangMentah   = $this->ambilNilaiPertama($itemMentah, ['latitude', 'lat', 'garis_lintang'], null)
+            ?? $this->ambilNilaiPertama($lokasiNested, ['latitude', 'lat', 'garis_lintang'], null)
+            ?? $this->ambilNilaiPertama($koordinatNested, ['latitude', 'lat', 'garis_lintang'], null);
+        $bujurMentah     = $this->ambilNilaiPertama($itemMentah, ['longitude', 'lng', 'lon', 'garis_bujur'], null)
+            ?? $this->ambilNilaiPertama($lokasiNested, ['longitude', 'lng', 'lon', 'garis_bujur'], null)
+            ?? $this->ambilNilaiPertama($koordinatNested, ['longitude', 'lng', 'lon', 'garis_bujur'], null);
+        $koordinatItem   = $this->validasiKoordinat($lintangMentah, $bujurMentah);
+        $jarakMentah     = $itemMentah['jarak_km'] ?? null;
+
         return [
-            'nama'          => trim($nama),
-            'sub_label'     => trim($subLabel),
-            'kota'          => trim($kota),
-            'alamat'        => trim($alamat),
-            'harga'         => $harga,
-            'satuan_harga'  => trim($satuanHarga),
-            'rating'        => $rating,
-            'jumlah_ulasan' => $jumlahUlasan,
-            'kontak'        => trim($kontak),
-            'deskripsi'     => trim($deskripsi),
-            'foto'          => $foto,
-            'url_eksternal' => $urlEksternalBersih,
+            'nama'            => trim($nama),
+            'sub_label'       => trim($subLabel),
+            'kota'            => trim($kota),
+            'alamat'          => trim($alamat),
+            'latitude'        => $koordinatItem[0] ?? null,
+            'longitude'       => $koordinatItem[1] ?? null,
+            'koordinat_valid' => $koordinatItem !== null,
+            'jarak_km'        => is_numeric($jarakMentah) ? round((float) $jarakMentah, 2) : null,
+            'harga'           => $harga,
+            'satuan_harga'    => trim($satuanHarga),
+            'rating'          => $rating,
+            'jumlah_ulasan'   => $jumlahUlasan,
+            'kontak'          => trim($kontak),
+            'deskripsi'       => trim($deskripsi),
+            'foto'            => $foto,
+            'url_eksternal'   => $urlEksternalBersih,
         ];
     }
 
@@ -2025,13 +2236,15 @@ class LayananApiMitra
     /**
      * Menyediakan data simulasi Sumatera Utara yang realistis saat API mitra belum aktif.
      *
+     * @param array<string, mixed>|null $konteksDestinasi
      * @return list<array<string, mixed>>
      */
     private function ambilDataSimulasiSumut(
         string $kodeMitra,
         string $kotaPencarian,
         string $kotaAsli,
-        int $batasItem
+        int $batasItem,
+        ?array $konteksDestinasi = null
     ): array {
         $klaster      = $this->tentukanKlasterWilayah($kotaPencarian);
         $semuaData    = $this->daftarDataSimulasiPerKlaster();
@@ -2039,25 +2252,51 @@ class LayananApiMitra
         $daftarItem   = $dataKlaster[$kodeMitra] ?? [];
         $infoMitra    = $this->konfigurasiMitra[$kodeMitra];
 
+        $koordinatWisata = null;
+        if (is_array($konteksDestinasi)) {
+            $koordinatBersarang = is_array($konteksDestinasi['koordinat'] ?? null)
+                ? $konteksDestinasi['koordinat']
+                : [];
+            $koordinatWisata = $this->validasiKoordinat(
+                $koordinatBersarang['garis_lintang'] ?? ($konteksDestinasi['garis_lintang'] ?? null),
+                $koordinatBersarang['garis_bujur'] ?? ($konteksDestinasi['garis_bujur'] ?? null)
+            );
+        }
+
         $hasilTerformat = [];
-        foreach (array_slice($daftarItem, 0, $batasItem) as $item) {
+        foreach ($daftarItem as $item) {
+            $koordinatItem = $this->validasiKoordinat(
+                $item['latitude'] ?? null,
+                $item['longitude'] ?? null
+            );
+
             $hasilTerformat[] = [
-                'nama'          => $item['nama'],
-                'sub_label'     => $item['sub_label'],
-                'kota'          => $item['kota'] ?? $kotaPencarian,
-                'alamat'        => $item['alamat'] . ' (Area layanan sekitar ' . $kotaAsli . ')',
-                'harga'         => (int) $item['harga'],
-                'satuan_harga'  => $infoMitra['satuan_harga'],
-                'rating'        => (float) $item['rating'],
-                'jumlah_ulasan' => (int) $item['jumlah_ulasan'],
-                'kontak'        => $item['kontak'],
-                'deskripsi'     => $item['deskripsi'],
-                'foto'          => $item['foto'],
-                'url_eksternal' => null,
+                'nama'            => $item['nama'],
+                'sub_label'       => $item['sub_label'],
+                'kota'            => $item['kota'] ?? $kotaPencarian,
+                'alamat'          => $item['alamat'] . ' (Area layanan sekitar ' . $kotaAsli . ')',
+                'latitude'        => $koordinatItem[0] ?? null,
+                'longitude'       => $koordinatItem[1] ?? null,
+                'koordinat_valid' => $koordinatItem !== null,
+                'jarak_km'        => null,
+                'harga'           => (int) $item['harga'],
+                'satuan_harga'    => $infoMitra['satuan_harga'],
+                'rating'          => (float) $item['rating'],
+                'jumlah_ulasan'   => (int) $item['jumlah_ulasan'],
+                'kontak'          => $item['kontak'],
+                'deskripsi'       => $item['deskripsi'],
+                'foto'            => $item['foto'],
+                'url_eksternal'   => null,
             ];
         }
 
-        return $hasilTerformat;
+        $hasilTerurut = $this->urutkanItemBerdasarkanJarak(
+            $hasilTerformat,
+            $koordinatWisata[0] ?? null,
+            $koordinatWisata[1] ?? null
+        );
+
+        return array_slice($hasilTerurut, 0, $batasItem);
     }
 
     /**
@@ -2078,6 +2317,8 @@ class LayananApiMitra
                         'sub_label'     => 'Tur Alam & Budaya Batak',
                         'kota'          => 'Samosir',
                         'alamat'        => 'Jl. Lingkar Tuk-tuk Siadong, Simanindo, Samosir',
+                        'latitude'      => 2.6710,
+                        'longitude'     => 98.8590,
                         'harga'         => 275000,
                         'rating'        => 4.9,
                         'jumlah_ulasan' => 148,
@@ -2090,6 +2331,8 @@ class LayananApiMitra
                         'sub_label'     => 'Trekking Geopark',
                         'kota'          => 'Samosir',
                         'alamat'        => 'Kec. Pangururan, Kabupaten Samosir',
+                        'latitude'      => 2.6088,
+                        'longitude'     => 98.6987,
                         'harga'         => 320000,
                         'rating'        => 4.8,
                         'jumlah_ulasan' => 94,
@@ -2102,6 +2345,8 @@ class LayananApiMitra
                         'sub_label'     => 'Tur Edukasi Sejarah',
                         'kota'          => 'Toba',
                         'alamat'        => 'Jl. Pagar Batu No. 88, Balige, Toba',
+                        'latitude'      => 2.3338,
+                        'longitude'     => 99.0642,
                         'harga'         => 225000,
                         'rating'        => 4.8,
                         'jumlah_ulasan' => 76,
@@ -2120,6 +2365,8 @@ class LayananApiMitra
                         'sub_label'     => 'Pemandu Gunung Berapi',
                         'kota'          => 'Karo',
                         'alamat'        => 'Pos Pendakian Raja Berneh, Semangat Gunung, Karo',
+                        'latitude'      => 3.2089,
+                        'longitude'     => 98.5044,
                         'harga'         => 250000,
                         'rating'        => 4.9,
                         'jumlah_ulasan' => 214,
@@ -2132,6 +2379,8 @@ class LayananApiMitra
                         'sub_label'     => 'Eksplorasi Budaya Karo',
                         'kota'          => 'Karo',
                         'alamat'        => 'Kec. Merek, Kabupaten Karo',
+                        'latitude'      => 2.9154,
+                        'longitude'     => 98.5194,
                         'harga'         => 230000,
                         'rating'        => 4.8,
                         'jumlah_ulasan' => 88,
@@ -2144,6 +2393,8 @@ class LayananApiMitra
                         'sub_label'     => 'Wisata Edukasi Keluarga',
                         'kota'          => 'Karo',
                         'alamat'        => 'Bukit Gundaling, Berastagi, Karo',
+                        'latitude'      => 3.1931,
+                        'longitude'     => 98.5037,
                         'harga'         => 150000,
                         'rating'        => 4.7,
                         'jumlah_ulasan' => 119,
@@ -2162,6 +2413,8 @@ class LayananApiMitra
                         'sub_label'     => 'Pemandu Taman Nasional',
                         'kota'          => 'Langkat',
                         'alamat'        => 'Pos Informasi Wisata Bukit Lawang, Bahorok, Langkat',
+                        'latitude'      => 3.5547,
+                        'longitude'     => 98.1449,
                         'harga'         => 450000,
                         'rating'        => 4.9,
                         'jumlah_ulasan' => 278,
@@ -2174,6 +2427,8 @@ class LayananApiMitra
                         'sub_label'     => 'Ekowisata Sungai Buluh',
                         'kota'          => 'Langkat',
                         'alamat'        => 'Desa Namo Sialang, Batang Serangan, Langkat',
+                        'latitude'      => 3.6844,
+                        'longitude'     => 98.0755,
                         'harga'         => 300000,
                         'rating'        => 4.9,
                         'jumlah_ulasan' => 162,
@@ -2186,6 +2441,8 @@ class LayananApiMitra
                         'sub_label'     => 'Tur Alam Setengah Hari',
                         'kota'          => 'Langkat',
                         'alamat'        => 'Desa Perkebunan Bukit Lawang, Langkat',
+                        'latitude'      => 3.5495,
+                        'longitude'     => 98.1510,
                         'harga'         => 185000,
                         'rating'        => 4.7,
                         'jumlah_ulasan' => 79,
@@ -2204,6 +2461,8 @@ class LayananApiMitra
                         'sub_label'     => 'Tur Budaya Megalitik',
                         'kota'          => 'Nias Selatan',
                         'alamat'        => 'Desa Bawomataluo, Kec. Fanayama, Nias Selatan',
+                        'latitude'      => 0.6164,
+                        'longitude'     => 97.7720,
                         'harga'         => 280000,
                         'rating'        => 4.9,
                         'jumlah_ulasan' => 136,
@@ -2216,6 +2475,8 @@ class LayananApiMitra
                         'sub_label'     => 'Wisata Bahari & Surfing',
                         'kota'          => 'Nias Selatan',
                         'alamat'        => 'Pantai Sorake, Teluk Dalam, Nias Selatan',
+                        'latitude'      => 0.5784,
+                        'longitude'     => 97.7376,
                         'harga'         => 380000,
                         'rating'        => 4.9,
                         'jumlah_ulasan' => 112,
@@ -2228,6 +2489,8 @@ class LayananApiMitra
                         'sub_label'     => 'Tur Sejarah Nias',
                         'kota'          => 'Gunungsitoli',
                         'alamat'        => 'Jl. Yos Sudarso No. 134, Kota Gunungsitoli',
+                        'latitude'      => 1.2833,
+                        'longitude'     => 97.6167,
                         'harga'         => 210000,
                         'rating'        => 4.8,
                         'jumlah_ulasan' => 74,
@@ -2246,6 +2509,8 @@ class LayananApiMitra
                         'sub_label'     => 'Tur Pulau & Snorkeling',
                         'kota'          => 'Tapanuli Tengah',
                         'alamat'        => 'Dermaga Wisata Pantai Pandan, Tapanuli Tengah',
+                        'latitude'      => 1.6887,
+                        'longitude'     => 98.8217,
                         'harga'         => 350000,
                         'rating'        => 4.9,
                         'jumlah_ulasan' => 182,
@@ -2258,6 +2523,8 @@ class LayananApiMitra
                         'sub_label'     => 'Tur Air Terjun & Ngarai',
                         'kota'          => 'Asahan',
                         'alamat'        => 'Desa Tangga, Aek Songsongan, Asahan',
+                        'latitude'      => 2.5731,
+                        'longitude'     => 99.3917,
                         'harga'         => 210000,
                         'rating'        => 4.8,
                         'jumlah_ulasan' => 119,
@@ -2270,6 +2537,8 @@ class LayananApiMitra
                         'sub_label'     => 'Wisata Sejarah & Religi',
                         'kota'          => 'Tapanuli Tengah',
                         'alamat'        => 'Kec. Barus, Kabupaten Tapanuli Tengah',
+                        'latitude'      => 2.0114,
+                        'longitude'     => 98.4041,
                         'harga'         => 180000,
                         'rating'        => 4.8,
                         'jumlah_ulasan' => 91,
@@ -2288,6 +2557,8 @@ class LayananApiMitra
                         'sub_label'     => 'Tur Sejarah Kota Tua',
                         'kota'          => 'Medan',
                         'alamat'        => 'Titik Kumpul Kantor Pos Lama / Titik Nol Kota Medan',
+                        'latitude'      => 3.5914,
+                        'longitude'     => 98.6775,
                         'harga'         => 165000,
                         'rating'        => 4.9,
                         'jumlah_ulasan' => 318,
@@ -2300,6 +2571,8 @@ class LayananApiMitra
                         'sub_label'     => 'Trekking Deli Serdang',
                         'kota'          => 'Deli Serdang',
                         'alamat'        => 'Bumi Perkemahan Sibolangit, Deli Serdang',
+                        'latitude'      => 3.2974,
+                        'longitude'     => 98.5677,
                         'harga'         => 200000,
                         'rating'        => 4.8,
                         'jumlah_ulasan' => 195,
@@ -2312,6 +2585,8 @@ class LayananApiMitra
                         'sub_label'     => 'Ekowisata Pesisir',
                         'kota'          => 'Serdang Bedagai',
                         'alamat'        => 'Kawasan Kampung Nipah, Sei Nagalawan, Serdang Bedagai',
+                        'latitude'      => 3.6352,
+                        'longitude'     => 98.9896,
                         'harga'         => 140000,
                         'rating'        => 4.7,
                         'jumlah_ulasan' => 89,

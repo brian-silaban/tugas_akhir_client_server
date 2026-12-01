@@ -223,6 +223,7 @@
             }
         };
     </script>
+    <?= $this->renderSection('aset_head') ?>
 </head>
 
 <?php

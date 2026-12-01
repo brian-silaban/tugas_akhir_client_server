@@ -108,19 +108,24 @@ Contoh panggilan dari JejakSumut:
       "kategori": "Tur Alam & Budaya Batak",
       "kota": "Samosir",
       "alamat": "Jl. Lingkar Tuk-tuk Siadong, Simanindo",
+      "latitude": 2.6710,
+      "longitude": 98.8590,
       "harga": 275000,
       "satuan_harga": "/ paket",
       "rating": 4.9,
       "jumlah_ulasan": 148,
       "kontak": "0812-6500-4120",
       "deskripsi": "Pendampingan rute Bukit Holbung hingga Desa Adat Tomok.",
-      "foto": "https://contoh.id/gambar.jpg",
+      "foto_url": "https://contoh.id/gambar.jpg",
       "url_detail": "http://localhost:8085/paket/1"
     }
   ]
 }
 ```
-*(Batas waktu permintaan ke API mitra diset `3 detik`. Adapter kami juga mendukung variasi key pembungkus seperti `items`, `results`, `hasil`, atau array langsung, serta variasi nama kolom seperti `tarif`/`harga_mulai` atau `nama_paket`/`nama_hotel`.)*
+*(Catatan kontrak untuk **Peta Hybrid** & **Validasi Koordinat**:
+- Sertakan field `nama`, `kategori`, `deskripsi`, `latitude`, `longitude`, `kontak`, dan `foto_url` (atau `foto`).
+- Untuk **Tour Guide** & **Transportasi**, isi `latitude` & `longitude` dengan koordinat **Titik Kumpul / Basecamp / Terminal / Stasiun**.
+- Batas waktu permintaan ke API mitra diset `5–6 detik` secara paralel melalui proxy CI4 `Promise.allSettled()`. Adapter kami tetap mendukung variasi key pembungkus seperti `items`, `results`, `hasil`, atau array langsung, serta variasi nama kolom seperti `tarif`/`harga_mulai` atau `nama_paket`/`nama_hotel`.)*
 
 ---
 

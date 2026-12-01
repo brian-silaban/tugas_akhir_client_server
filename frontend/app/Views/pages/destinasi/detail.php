@@ -1,5 +1,11 @@
 <?= $this->extend('layout/main') ?>
 
+<?= $this->section('aset_head') ?>
+<link rel="stylesheet" href="<?= base_url('css/leaflet.css') ?>" />
+<script src="<?= base_url('js/leaflet.js') ?>" defer></script>
+<script src="<?= base_url('js/peta-mitra-hybrid.js') ?>" defer></script>
+<?= $this->endSection() ?>
+
 <?= $this->section('konten') ?>
 <?php if (empty($destinasi)) : ?>
     <section class="max-w-4xl mx-auto px-4 sm:px-6 py-16 text-center">
@@ -170,14 +176,23 @@
                                     <?= esc(formatKoordinatLokasi($garisLintang !== null ? (float) $garisLintang : null, $garisBujur !== null ? (float) $garisBujur : null)) ?>
                                 </span>
                                 <?php if ($garisLintang !== null && $garisBujur !== null) : ?>
-                                    <a
-                                        href="https://www.google.com/maps?q=<?= esc((string) $garisLintang) ?>,<?= esc((string) $garisBujur) ?>"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        class="text-xs text-primary hover:underline block mt-0.5"
-                                    >
-                                        Buka di Google Maps →
-                                    </a>
+                                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
+                                        <a
+                                            href="#peta-hybrid-mitra"
+                                            class="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-0.5"
+                                        >
+                                            <span>Lihat di Peta Interaktif</span>
+                                            <span class="material-symbols-outlined text-xs" aria-hidden="true">south</span>
+                                        </a>
+                                        <a
+                                            href="https://www.google.com/maps?q=<?= esc((string) $garisLintang) ?>,<?= esc((string) $garisBujur) ?>"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="text-xs text-outline hover:text-primary hover:underline"
+                                        >
+                                            Buka di Google Maps →
+                                        </a>
+                                    </div>
                                 <?php endif; ?>
                             </div>
                         </div>
@@ -200,23 +215,6 @@
                         <p class="text-xs text-outline mt-3">
                             Sumber data resmi: <?= esc($destinasi['sumber_data']) ?>
                         </p>
-                    <?php endif; ?>
-
-                    <?php if ($garisLintang !== null && $garisBujur !== null) : ?>
-                        <?php
-                        $lat = (float) $garisLintang;
-                        $lon = (float) $garisBujur;
-                        $bbox = ($lon - 0.015) . ',' . ($lat - 0.015) . ',' . ($lon + 0.015) . ',' . ($lat + 0.015);
-                        ?>
-                        <div class="mt-6 rounded-2xl overflow-hidden border border-surface-variant/50 bg-surface-container">
-                            <iframe
-                                title="Peta lokasi <?= esc($destinasi['nama']) ?>"
-                                src="https://www.openstreetmap.org/export/embed.html?bbox=<?= esc($bbox) ?>&amp;layer=mapnik&amp;marker=<?= esc((string) $lat) ?>,<?= esc((string) $lon) ?>"
-                                class="w-full h-64 border-0"
-                                loading="lazy"
-                                referrerpolicy="no-referrer-when-downgrade"
-                            ></iframe>
-                        </div>
                     <?php endif; ?>
                 </section>
 

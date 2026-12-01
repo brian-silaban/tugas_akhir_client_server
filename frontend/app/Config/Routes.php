@@ -54,7 +54,8 @@ if ($modeClient === 'admin') {
     // POST /ulasan/kirim            → Kirim ulasan baru dari form di halaman detail (Member)
     $routes->post('ulasan/kirim', 'UlasanController::kirim', ['filter' => ['autentikasi', 'csrf']]);
 
-    // --- Proxy API Mitra Transportasi (Anggota 2) ---
+    // --- Proxy API Mitra (Anggota 2) ---
+    $routes->get('mitra/rekomendasi/(:segment)', 'MitraRekomendasiController::rekomendasi/$1');
     $routes->get('mitra/transportasi/lokasi', 'MitraTransportController::lokasi');
     $routes->get('mitra/transportasi/tarif', 'MitraTransportController::tarif');
 }
