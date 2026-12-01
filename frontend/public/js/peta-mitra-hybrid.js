@@ -59,6 +59,7 @@
     const indikatorMuat = document.getElementById('indikator-muat-mitra');
     const statusPetaEl = document.getElementById('status-peta-hybrid');
     const kanvasPetaEl = document.getElementById('kanvas-peta-hybrid');
+    const pilihRadiusEl = document.getElementById('pilih-radius-mitra');
     const tombolFokusDestinasi = document.getElementById('tombol-fokus-destinasi');
     const tombolTampilkanSemuaPin = document.getElementById('tombol-tampilkan-semua-pin');
 
@@ -66,12 +67,16 @@
     const kelasTabNonAktif = ['bg-surface-container', 'text-on-surface-variant', 'hover:bg-surface-container-high', 'hover:text-on-surface'];
 
     const hasilPerMitra = {};
+    const dataMentahPerMitra = {};
     const layerPerMitra = {};
     const pinBerdasarkanKunci = {};
     const kartuBerdasarkanKunci = {};
     let kodeTabAktif = daftarMitraMeta[0].kode_mitra || 'transportasi';
     let petaHybrid = null;
     let pinDestinasiUtama = null;
+    let lingkaranRadius = null;
+    let radiusAktifKm = 25;
+    let formTarifSudahDibangun = false;
 
     /**
      * Memvalidasi koordinat GPS agar nilai kosong, NaN, atau di luar rentang bumi tidak merusak peta.
@@ -251,6 +256,113 @@
     }
 
     const koordinatDestinasi = validasiKoordinatJs(infoDestinasi.lat, infoDestinasi.lng);
+    if (!koordinatDestinasi) {
+        radiusAktifKm = null;
+        if (pilihRadiusEl) {
+            pilihRadiusEl.value = 'semua';
+            pilihRadiusEl.disabled = true;
+            pilihRadiusEl.setAttribute('title', 'Filter radius membutuhkan koordinat GPS destinasi utama.');
+        }
+    } else if (pilihRadiusEl && pilihRadiusEl.value !== 'semua') {
+        const nilaiAwal = Number(pilihRadiusEl.value);
+        radiusAktifKm = Number.isFinite(nilaiAwal) && nilaiAwal > 0 ? nilaiAwal : 25;
+    }
+
+    /**
+     * Menambahkan legenda warna kategori secara vertikal di sudut kiri bawah dalam kanvas peta.
+     */
+    function tambahkanLegendaDalamPeta() {
+        if (!petaHybrid || typeof window.L === 'undefined') {
+            return;
+        }
+
+        const kontrolLegenda = window.L.control({ position: 'bottomleft' });
+        kontrolLegenda.onAdd = function () {
+            const kotak = window.L.DomUtil.create('div', 'jejaksumut-legenda-peta');
+            kotak.style.background = 'rgba(255, 248, 245, 0.92)';
+            kotak.style.backdropFilter = 'blur(6px)';
+            kotak.style.border = '1px solid rgba(191, 200, 202, 0.75)';
+            kotak.style.borderRadius = '12px';
+            kotak.style.padding = '8px 10px';
+            kotak.style.boxShadow = '0 4px 12px rgba(28, 25, 23, 0.08)';
+            kotak.style.display = 'flex';
+            kotak.style.flexDirection = 'column';
+            kotak.style.gap = '5px';
+            kotak.style.minWidth = '118px';
+            kotak.setAttribute('aria-label', 'Legenda warna pin peta');
+
+            const daftarBarisLegenda = [
+                { label: 'Destinasi', warna: warnaPerMitra.destinasi, tebal: true },
+                { label: 'Transportasi', warna: warnaPerMitra.transportasi, tebal: false },
+                { label: 'Kuliner', warna: warnaPerMitra.kuliner, tebal: false },
+                { label: 'Penginapan', warna: warnaPerMitra.penginapan, tebal: false },
+                { label: 'Tur Guide', warna: warnaPerMitra.tur_guide, tebal: false },
+            ];
+
+            daftarBarisLegenda.forEach(function (entri) {
+                const baris = document.createElement('div');
+                baris.style.display = 'flex';
+                baris.style.alignItems = 'center';
+                baris.style.gap = '7px';
+                baris.style.fontSize = '11px';
+                baris.style.lineHeight = '1.25';
+                baris.style.color = '#1e1b19';
+                baris.style.fontWeight = entri.tebal ? '700' : '500';
+
+                const titik = document.createElement('span');
+                titik.style.width = '10px';
+                titik.style.height = '10px';
+                titik.style.borderRadius = '9999px';
+                titik.style.backgroundColor = entri.warna;
+                titik.style.border = '1.5px solid #ffffff';
+                titik.style.boxShadow = '0 0 0 1px rgba(0, 0, 0, 0.12)';
+                titik.style.flexShrink = '0';
+                titik.setAttribute('aria-hidden', 'true');
+
+                const teks = document.createElement('span');
+                teks.textContent = entri.label;
+
+                baris.appendChild(titik);
+                baris.appendChild(teks);
+                kotak.appendChild(baris);
+            });
+
+            window.L.DomEvent.disableClickPropagation(kotak);
+            window.L.DomEvent.disableScrollPropagation(kotak);
+            return kotak;
+        };
+
+        kontrolLegenda.addTo(petaHybrid);
+    }
+
+    /**
+     * Menggambar atau memperbarui lingkaran batas radius (km) di sekitar destinasi utama.
+     */
+    function perbaruiLingkaranRadiusPeta() {
+        if (!petaHybrid || typeof window.L === 'undefined') {
+            return;
+        }
+
+        if (lingkaranRadius) {
+            petaHybrid.removeLayer(lingkaranRadius);
+            lingkaranRadius = null;
+        }
+
+        if (!koordinatDestinasi || typeof radiusAktifKm !== 'number' || radiusAktifKm <= 0) {
+            return;
+        }
+
+        lingkaranRadius = window.L.circle([koordinatDestinasi.lat, koordinatDestinasi.lng], {
+            radius: radiusAktifKm * 1000,
+            color: '#00545b',
+            weight: 1.5,
+            opacity: 0.6,
+            dashArray: '6, 6',
+            fillColor: '#00545b',
+            fillOpacity: 0.06,
+            interactive: false,
+        }).addTo(petaHybrid);
+    }
 
     function inisialisasiPetaLeaflet() {
         if (!kanvasPetaEl || typeof window.L === 'undefined') {
@@ -261,10 +373,15 @@
         const pusatAwal = koordinatDestinasi ? [koordinatDestinasi.lat, koordinatDestinasi.lng] : [2.95, 98.95];
         const zoomAwal = koordinatDestinasi ? 13 : 8;
 
+        // Aktifkan interaksi zoom bebas (scroll, double-click, cubit/pinch, kotak drag) seperti Google Maps
         petaHybrid = window.L.map(kanvasPetaEl, {
             center: pusatAwal,
             zoom: zoomAwal,
-            scrollWheelZoom: false,
+            scrollWheelZoom: true,
+            doubleClickZoom: true,
+            touchZoom: true,
+            boxZoom: true,
+            zoomControl: true,
         });
 
         window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -291,6 +408,9 @@
                 layerPerMitra[kode] = window.L.layerGroup().addTo(petaHybrid);
             }
         });
+
+        tambahkanLegendaDalamPeta();
+        perbaruiLingkaranRadiusPeta();
     }
 
     function tampilkanStatusPeta(teks) {
@@ -339,14 +459,15 @@
             if (!termasukSemuaJarak && entriPin.kodeMitra !== kodeTabAktif) {
                 return;
             }
-            if (!termasukSemuaJarak && typeof entriPin.jarakKm === 'number' && entriPin.jarakKm > 35) {
-                return;
-            }
             const pos = entriPin.marker.getLatLng();
             daftarTitik.push([pos.lat, pos.lng]);
         });
 
         if (daftarTitik.length === 1) {
+            if (!termasukSemuaJarak && lingkaranRadius) {
+                petaHybrid.fitBounds(lingkaranRadius.getBounds(), { padding: [24, 24], maxZoom: 14 });
+                return;
+            }
             petaHybrid.setView(daftarTitik[0], 13);
             return;
         }
@@ -961,6 +1082,73 @@
         });
     }
 
+    /**
+     * Memperbarui teks ringkasan jumlah kategori layanan yang tampil sesuai radius aktif.
+     */
+    function perbaruiIndikatorStatusMitra() {
+        if (!indikatorMuat) {
+            return;
+        }
+
+        const daftarKode = Object.keys(hasilPerMitra);
+        const jumlahAktif = daftarKode.filter(function (kode) {
+            return hasilPerMitra[kode] && hasilPerMitra[kode].jumlahItem > 0;
+        }).length;
+        const jumlahSemuaWilayah = daftarKode.filter(function (kode) {
+            return hasilPerMitra[kode] && hasilPerMitra[kode].jumlahTotal > 0;
+        }).length;
+
+        indikatorMuat.replaceChildren();
+        const titik = document.createElement('span');
+        titik.className = jumlahAktif > 0 ? 'w-2 h-2 rounded-full bg-secondary' : 'w-2 h-2 rounded-full bg-amber-500';
+        titik.setAttribute('aria-hidden', 'true');
+
+        const teks = document.createElement('span');
+        if (jumlahAktif > 0) {
+            teks.textContent = typeof radiusAktifKm === 'number'
+                ? jumlahAktif + ' kategori layanan dalam radius ' + radiusAktifKm + ' km'
+                : jumlahAktif + ' kategori layanan siap dijelajahi';
+        } else if (typeof radiusAktifKm === 'number' && jumlahSemuaWilayah > 0) {
+            teks.textContent = '0 layanan dalam radius ' + radiusAktifKm + ' km (' + jumlahSemuaWilayah + ' kategori di Semua Wilayah)';
+        } else {
+            teks.textContent = 'Belum ada layanan mitra tersedia';
+        }
+
+        indikatorMuat.appendChild(titik);
+        indikatorMuat.appendChild(teks);
+    }
+
+    /**
+     * Menerapkan perubahan filter radius (km) pada lingkaran peta, pin marker, dan daftar kartu mitra.
+     */
+    function terapkanPerubahanRadius(nilaiMentah) {
+        const teksNilai = String(nilaiMentah || 'semua');
+        if (teksNilai === 'semua' || !koordinatDestinasi) {
+            radiusAktifKm = null;
+            if (pilihRadiusEl) {
+                pilihRadiusEl.value = 'semua';
+            }
+        } else {
+            const angkaRadius = Number(teksNilai);
+            radiusAktifKm = Number.isFinite(angkaRadius) && angkaRadius > 0 ? angkaRadius : 25;
+            if (pilihRadiusEl) {
+                pilihRadiusEl.value = String(radiusAktifKm);
+            }
+        }
+
+        perbaruiLingkaranRadiusPeta();
+
+        Object.keys(dataMentahPerMitra).forEach(function (kodeMitra) {
+            const arsip = dataMentahPerMitra[kodeMitra];
+            if (arsip) {
+                renderPanelMitra(kodeMitra, arsip.dataMitra, arsip.gagalMuat);
+            }
+        });
+
+        perbaruiIndikatorStatusMitra();
+        sesuaikanBatasPeta(false);
+    }
+
     function renderPanelMitra(kodeMitra, dataMitra, gagalMuat) {
         const wadahDaftar = wadahMitra.querySelector('[data-daftar-kartu-mitra="' + kodeMitra + '"]');
         const deskripsiEl = wadahMitra.querySelector('[data-deskripsi-mitra="' + kodeMitra + '"]');
@@ -1000,14 +1188,32 @@
                 return jarakA - jarakB;
             });
 
+        dataMentahPerMitra[kodeMitra] = {
+            dataMitra: Object.assign({}, dataMitra, { daftar_item: daftarTerurut }),
+            gagalMuat: Boolean(gagalMuat),
+        };
+
+        // Terapkan filter radius jarak (km) dari titik destinasi utama
+        let daftarTampil = daftarTerurut;
+        let jumlahDiLuarRadius = 0;
+
+        if (koordinatDestinasi && typeof radiusAktifKm === 'number' && radiusAktifKm > 0) {
+            daftarTampil = daftarTerurut.filter(function (item) {
+                return typeof item.jarak_km === 'number' && item.jarak_km <= radiusAktifKm;
+            });
+            jumlahDiLuarRadius = daftarTerurut.length - daftarTampil.length;
+        }
+
         hasilPerMitra[kodeMitra] = {
-            jumlahItem: daftarTerurut.length,
+            jumlahItem: daftarTampil.length,
+            jumlahTotal: daftarTerurut.length,
+            jumlahDiLuarRadius: jumlahDiLuarRadius,
             apakahLive: apakahLive,
             gagalMuat: gagalMuat,
         };
 
         if (jumlahEl) {
-            jumlahEl.textContent = '(' + daftarTerurut.length + ')';
+            jumlahEl.textContent = '(' + daftarTampil.length + ')';
         }
 
         if (titikEl) {
@@ -1026,8 +1232,26 @@
             deskripsiEl.textContent = 'Layanan tidak dapat dihubungi saat ini; layanan mitra lainnya tetap dapat diakses.';
         }
 
-        if (kodeMitra === 'transportasi' && apakahLive && dataMitra && dataMitra.data_transportasi) {
+        if (kodeMitra === 'transportasi' && apakahLive && !formTarifSudahDibangun && dataMitra && dataMitra.data_transportasi) {
             bangunFormCekTarifTransportasi(dataMitra.data_transportasi);
+            formTarifSudahDibangun = true;
+        }
+
+        // Bersihkan pin & referensi kartu kategori ini sebelum render ulang sesuai radius
+        Object.keys(pinBerdasarkanKunci).forEach(function (kunci) {
+            if (kunci.indexOf(kodeMitra + '_') === 0) {
+                delete pinBerdasarkanKunci[kunci];
+            }
+        });
+        Object.keys(kartuBerdasarkanKunci).forEach(function (kunci) {
+            if (kunci.indexOf(kodeMitra + '_') === 0) {
+                delete kartuBerdasarkanKunci[kunci];
+            }
+        });
+
+        const layerGrup = layerPerMitra[kodeMitra];
+        if (layerGrup) {
+            layerGrup.clearLayers();
         }
 
         if (!wadahDaftar) {
@@ -1035,34 +1259,55 @@
         }
         wadahDaftar.replaceChildren();
 
-        if (daftarTerurut.length === 0) {
+        const namaLayanan = dataMitra && dataMitra.nama_layanan ? dataMitra.nama_layanan : kodeMitra;
+
+        if (daftarTampil.length === 0) {
             const kotakKosong = document.createElement('div');
             kotakKosong.className = 'sm:col-span-2 rounded-2xl bg-surface-container-low border border-surface-variant/50 p-6 text-center';
 
             const ikonKosong = document.createElement('span');
             ikonKosong.className = 'material-symbols-outlined text-3xl text-outline';
             ikonKosong.setAttribute('aria-hidden', 'true');
-            ikonKosong.textContent = 'cloud_off';
+            ikonKosong.textContent = jumlahDiLuarRadius > 0 ? 'location_searching' : 'cloud_off';
 
             const teksKosong = document.createElement('p');
             teksKosong.className = 'font-body-md text-body-md text-on-surface-variant mt-2';
-            const namaLayanan = dataMitra && dataMitra.nama_layanan ? dataMitra.nama_layanan : kodeMitra;
-            teksKosong.textContent = 'Belum ada data layanan ' + namaLayanan + ' untuk wilayah ' + kotaAktif + '.';
 
-            kotakKosong.appendChild(ikonKosong);
-            kotakKosong.appendChild(teksKosong);
+            if (jumlahDiLuarRadius > 0 && typeof radiusAktifKm === 'number') {
+                teksKosong.textContent = 'Belum ada layanan ' + namaLayanan + ' dalam radius ' + radiusAktifKm + ' km dari lokasi ini (' + jumlahDiLuarRadius + ' layanan tersedia di luar radius).';
+
+                const tombolSemuaWilayah = document.createElement('button');
+                tombolSemuaWilayah.type = 'button';
+                tombolSemuaWilayah.className = 'mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-primary text-primary hover:bg-primary hover:text-on-primary text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+
+                const ikonWilayah = document.createElement('span');
+                ikonWilayah.className = 'material-symbols-outlined text-sm';
+                ikonWilayah.setAttribute('aria-hidden', 'true');
+                ikonWilayah.textContent = 'public';
+
+                const labelWilayah = document.createElement('span');
+                labelWilayah.textContent = 'Tampilkan di Semua Wilayah';
+
+                tombolSemuaWilayah.appendChild(ikonWilayah);
+                tombolSemuaWilayah.appendChild(labelWilayah);
+                tombolSemuaWilayah.addEventListener('click', function () {
+                    terapkanPerubahanRadius('semua');
+                });
+
+                kotakKosong.appendChild(ikonKosong);
+                kotakKosong.appendChild(teksKosong);
+                kotakKosong.appendChild(tombolSemuaWilayah);
+            } else {
+                teksKosong.textContent = 'Belum ada data layanan ' + namaLayanan + ' untuk wilayah ' + kotaAktif + '.';
+                kotakKosong.appendChild(ikonKosong);
+                kotakKosong.appendChild(teksKosong);
+            }
+
             wadahDaftar.appendChild(kotakKosong);
             return;
         }
 
-        const layerGrup = layerPerMitra[kodeMitra];
-        if (layerGrup) {
-            layerGrup.clearLayers();
-        }
-
-        const namaLayanan = dataMitra && dataMitra.nama_layanan ? dataMitra.nama_layanan : kodeMitra;
-
-        daftarTerurut.forEach(function (item, indeks) {
+        daftarTampil.forEach(function (item, indeks) {
             const kartuEl = buatKartuMitra(kodeMitra, indeks, item, namaLayanan);
             wadahDaftar.appendChild(kartuEl);
 
@@ -1139,23 +1384,7 @@
         }
 
         sesuaikanBatasPeta(false);
-
-        if (indikatorMuat) {
-            const jumlahLive = Object.keys(hasilPerMitra).filter(function (kode) {
-                return hasilPerMitra[kode] && hasilPerMitra[kode].jumlahItem > 0;
-            }).length;
-
-            indikatorMuat.replaceChildren();
-            const titik = document.createElement('span');
-            titik.className = jumlahLive > 0 ? 'w-2 h-2 rounded-full bg-secondary' : 'w-2 h-2 rounded-full bg-amber-500';
-            titik.setAttribute('aria-hidden', 'true');
-            const teks = document.createElement('span');
-            teks.textContent = jumlahLive > 0
-                ? jumlahLive + ' kategori layanan siap dijelajahi'
-                : 'Belum ada layanan mitra tersedia';
-            indikatorMuat.appendChild(titik);
-            indikatorMuat.appendChild(teks);
-        }
+        perbaruiIndikatorStatusMitra();
     }
 
     daftarTombolTab.forEach(function (tombol) {
@@ -1167,6 +1396,11 @@
         });
     });
 
+    if (pilihRadiusEl) {
+        pilihRadiusEl.addEventListener('change', function () {
+            terapkanPerubahanRadius(pilihRadiusEl.value);
+        });
+    }
     if (tombolFokusDestinasi) {
         tombolFokusDestinasi.addEventListener('click', fokusKeDestinasiUtama);
     }

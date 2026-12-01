@@ -96,28 +96,22 @@ $konfigurasiHybrid = [
 
     <!-- Kontainer Peta Interaktif Hybrid (Leaflet.js) -->
     <div id="peta-hybrid-mitra" class="mt-6 rounded-2xl border border-surface-variant/60 bg-surface-container-lowest p-3 sm:p-4 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-on-surface-variant">
-                <span class="inline-flex items-center gap-1.5 font-semibold text-on-surface">
-                    <span class="w-2.5 h-2.5 rounded-full bg-[#b53801]" aria-hidden="true"></span>
-                    <span>Destinasi</span>
-                </span>
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="w-2.5 h-2.5 rounded-full bg-[#00545b]" aria-hidden="true"></span>
-                    <span>Transportasi</span>
-                </span>
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="w-2.5 h-2.5 rounded-full bg-[#d97706]" aria-hidden="true"></span>
-                    <span>Kuliner</span>
-                </span>
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="w-2.5 h-2.5 rounded-full bg-[#3b6843]" aria-hidden="true"></span>
-                    <span>Penginapan</span>
-                </span>
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="w-2.5 h-2.5 rounded-full bg-[#4b5563]" aria-hidden="true"></span>
-                    <span>Tur Guide</span>
-                </span>
+        <div class="flex flex-wrap items-center justify-between gap-2.5 mb-3">
+            <div class="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
+                <label for="pilih-radius-mitra" class="inline-flex items-center gap-1.5 font-semibold text-on-surface">
+                    <span class="material-symbols-outlined text-base text-primary" aria-hidden="true">radar</span>
+                    <span>Radius Layanan:</span>
+                </label>
+                <select
+                    id="pilih-radius-mitra"
+                    class="rounded-lg border border-outline-variant/80 bg-surface-container-lowest px-2.5 py-1.5 text-xs font-semibold text-on-surface tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                    <option value="10">Dalam 10 km</option>
+                    <option value="25" selected>Dalam 25 km</option>
+                    <option value="50">Dalam 50 km</option>
+                    <option value="semua">Semua Wilayah</option>
+                </select>
+                <span class="hidden sm:inline text-xs text-on-surface-variant/90">Gulir/cubit peta untuk zoom</span>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
