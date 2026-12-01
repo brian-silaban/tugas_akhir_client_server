@@ -5,6 +5,7 @@ namespace App\Models;
 use CodeIgniter\Model;
 use DomainException;
 use InvalidArgumentException;
+use OverflowException;
 use RuntimeException;
 use Throwable;
 
@@ -48,6 +49,22 @@ class PemesananModel extends Model
         $this->db->transBegin();
 
         try {
+            // Kunci per akun selama transaksi agar pemeriksaan kuota harian bebas race condition
+            $this->db->query(
+                "SELECT pg_advisory_xact_lock(hashtext('batas_epass_harian_' || ?::TEXT))",
+                [(string) $idPengguna]
+            );
+
+            // Batasi jumlah tiket E-Pass aktif yang dapat dibuat satu akun dalam sehari
+            $batasHarian        = $this->ambilBatasEpassHarian();
+            $jumlahAktifHariIni = $this->hitungEpassAktifHariIni($idPengguna);
+            if ($jumlahAktifHariIni >= $batasHarian) {
+                throw new OverflowException(
+                    'Batas maksimal ' . $batasHarian
+                    . ' tiket E-Pass aktif per akun dalam sehari telah tercapai. Batalkan tiket aktif atau coba lagi besok.'
+                );
+            }
+
             // Kunci baca baris destinasi (FOR SHARE) agar harga tiket tetap konsisten selama transaksi
             $queryDestinasi = $this->db->query(
                 'SELECT id, harga_tiket FROM fn_kunci_destinasi_pemesanan(?)',
@@ -62,7 +79,7 @@ class PemesananModel extends Model
                 throw new RuntimeException('Destinasi wisata tidak ditemukan.');
             }
 
-            // Panggil Stored Function PostgreSQL untuk menghasilkan kode pemesanan unik (JSM-YYYYMMDD-XXX)
+            // Panggil Stored Function PostgreSQL untuk menghasilkan kode pemesanan acak unik (JSM-XXXXX-XXXX)
             $queryKode = $this->db->query(
                 'SELECT fn_buat_kode_pemesanan(CURRENT_DATE) AS kode_pemesanan'
             );
@@ -206,5 +223,52 @@ class PemesananModel extends Model
         }
 
         return $baris;
+    }
+
+    /**
+     * Mengambil batas maksimal tiket E-Pass aktif per akun dalam sehari dari konfigurasi env.
+     */
+    public function ambilBatasEpassHarian(): int
+    {
+        $batas = (int) env('JEJAKSUMUT_BATAS_EPASS_HARIAN', 3);
+
+        return max(1, $batas);
+    }
+
+    /**
+     * Menghitung jumlah tiket E-Pass aktif yang dibuat oleh pengguna pada hari ini.
+     */
+    public function hitungEpassAktifHariIni(int $idPengguna): int
+    {
+        $tanggalHariIni = date('Y-m-d');
+        $awalHariIni    = $tanggalHariIni . ' 00:00:00';
+        $awalBesok      = date('Y-m-d 00:00:00', strtotime($tanggalHariIni . ' +1 day'));
+
+        return (int) $this->db->table('pemesanan')
+            ->where('id_pengguna', $idPengguna)
+            ->where('status !=', 'dibatalkan')
+            ->where('tanggal_kunjungan >=', $tanggalHariIni)
+            ->where('dibuat_pada >=', $awalHariIni)
+            ->where('dibuat_pada <', $awalBesok)
+            ->countAllResults();
+    }
+
+    /**
+     * Mengambil satu ringkasan pemesanan berdasarkan ID numerik atau kode pemesanan acak.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function ambilSatuRingkasanBerdasarkanKodeAtauId(string|int $kodeAtauId): ?array
+    {
+        $kunci = trim((string) $kodeAtauId);
+        if ($kunci === '') {
+            return null;
+        }
+
+        if (ctype_digit($kunci)) {
+            return $this->ambilSatuRingkasan((int) $kunci);
+        }
+
+        return $this->ambilBerdasarkanKode(strtoupper($kunci));
     }
 }

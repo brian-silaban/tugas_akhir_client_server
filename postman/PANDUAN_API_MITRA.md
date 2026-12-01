@@ -20,12 +20,12 @@ Dokumen ini menjadi panduan pertukaran data **JSON REST API** antara platform wi
 
 ## 2. Daftar Endpoint Publik JejakSumut untuk Kelompok Mitra
 
-Seluruh endpoint di bawah ini dapat dipanggil langsung dengan metode **`GET`** tanpa token autentikasi:
+Seluruh endpoint di bawah ini dapat dipanggil langsung dengan metode **`GET`** tanpa token autentikasi dan sudah mendukung **CORS (`Access-Control-Allow-Origin: *`)** untuk pemanggilan langsung dari browser (`fetch` / Leaflet.js) maupun backend mitra:
 
 | Endpoint | Parameter Query Opsional | Kegunaan |
 | :--- | :--- | :--- |
-| `GET /api/v1/destinasi` | `kota`, `kategori`, `kode_kabupaten`, `harga_maksimal`, `kata_kunci`, `urutan`, `halaman`, `batas` (maks `50`) | Mengambil daftar destinasi wisata Sumut beserta koordinat GPS dan harga tiket. |
-| `GET /api/v1/destinasi/{slug_atau_id}` | — | Mengambil detail lengkap 1 destinasi (fasilitas, galeri, pengelola, kontak, ulasan). |
+| `GET /api/v1/destinasi` *(alias: `GET /api/v1/wisata`)* | `kota`, `kategori`, `kode_kabupaten`, `harga_maksimal`, `kata_kunci`, `latitude`, `longitude`, `radius_km`, `urutan`, `halaman`, `batas` / `limit` (maks `50`) | Mengambil daftar destinasi wisata Sumut beserta koordinat GPS (`DOUBLE PRECISION NOT NULL`), kontak, foto, dan jarak spasial (`jarak_km`). |
+| `GET /api/v1/destinasi/{slug_atau_id}` *(alias: `GET /api/v1/wisata/{slug_atau_id}`)* | — | Mengambil detail lengkap 1 destinasi (fasilitas, galeri, pengelola, kontak, ulasan). |
 | `GET /api/v1/kategori` | — | Daftar 6 kategori wisata Sumut beserta jumlah objek wisatanya. |
 | `GET /api/v1/kabupaten-kota` | — | Daftar 33 kabupaten/kota Sumatera Utara lengkap dengan `kode_kabupaten` dan jumlah destinasi. |
 
@@ -34,10 +34,13 @@ Seluruh endpoint di bawah ini dapat dipanggil langsung dengan metode **`GET`** t
 # 1. Mengambil 5 destinasi wisata di sekitar Samosir
 curl "https://api-jejaksumut.vulnera.web.id/api/v1/destinasi?kota=Samosir&batas=5"
 
-# 2. Mengambil detail lengkap Danau Toba
+# 2. Mengambil destinasi dalam radius 30 km dari koordinat (2.68, 98.85) terurut terdekat
+curl "https://api-jejaksumut.vulnera.web.id/api/v1/wisata?latitude=2.68&longitude=98.85&radius_km=30&limit=5"
+
+# 3. Mengambil detail lengkap Danau Toba
 curl "https://api-jejaksumut.vulnera.web.id/api/v1/destinasi/danau-toba"
 
-# 3. Mengambil daftar 33 kabupaten/kota di Sumatera Utara
+# 4. Mengambil daftar 33 kabupaten/kota di Sumatera Utara
 curl "https://api-jejaksumut.vulnera.web.id/api/v1/kabupaten-kota"
 ```
 
@@ -65,6 +68,8 @@ curl "https://api-jejaksumut.vulnera.web.id/api/v1/kabupaten-kota"
       "nama_kabupaten_kota": "Kabupaten Samosir",
       "kota": "Kabupaten Samosir",
       "provinsi": "Sumatera Utara",
+      "latitude": 2.68,
+      "longitude": 98.85,
       "koordinat": {
         "garis_lintang": 2.68,
         "garis_bujur": 98.85
@@ -72,9 +77,12 @@ curl "https://api-jejaksumut.vulnera.web.id/api/v1/kabupaten-kota"
       "harga_tiket": 0,
       "label_harga_tiket": "Gratis (Rp 0)",
       "jam_operasional": "24 Jam (00:00 - 23:59)",
+      "deskripsi": "...",
+      "kontak": "",
       "rata_rating": 0,
       "jumlah_ulasan": 0,
       "foto_utama": "...",
+      "foto_url": "...",
       "url_detail": "https://jejaksumut.vulnera.web.id/destinasi/danau-toba"
     }
   ]

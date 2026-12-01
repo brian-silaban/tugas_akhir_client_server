@@ -322,6 +322,12 @@ class JejakSumutSeeder extends Seeder
                     ? json_encode($fasilitasAktif, JSON_UNESCAPED_UNICODE)
                     : null;
 
+                // Pastikan koordinat GPS valid (NOT NULL dan tidak bernilai 0, 0)
+                $koordinatTervalidasi = $this->validasiKoordinatDataset(
+                    $objek['latitude'] ?? null,
+                    $objek['longitude'] ?? null
+                );
+
                 $dataUmum = [
                     'id_kategori'        => $petaKategori[$kategoriUtama] ?? 1,
                     'kode_kabupaten'     => (string) $objek['kode_kabupaten'],
@@ -332,8 +338,8 @@ class JejakSumutSeeder extends Seeder
                     'kota'               => $kota,
                     'provinsi'           => 'Sumatera Utara',
                     'alamat'             => $this->nilaiAtauNull($objek['alamat'] ?? null),
-                    'garis_lintang'      => $objek['latitude'] !== null && $objek['latitude'] !== '' ? $objek['latitude'] : null,
-                    'garis_bujur'        => $objek['longitude'] !== null && $objek['longitude'] !== '' ? $objek['longitude'] : null,
+                    'garis_lintang'      => $koordinatTervalidasi['garis_lintang'],
+                    'garis_bujur'        => $koordinatTervalidasi['garis_bujur'],
                     'harga_tiket'        => (int) ($objek['harga_tiket_rp'] ?? 0),
                     'label_harga_tiket'  => (string) ($objek['harga_tiket'] ?? 'Gratis (Rp 0)'),
                     'keterangan_tiket'   => (string) ($objek['keterangan_tiket'] ?? 'Belum ada tarif resmi terpublikasi'),
@@ -497,6 +503,48 @@ class JejakSumutSeeder extends Seeder
         $slug = strtolower(trim((string) preg_replace('/[^a-zA-Z0-9]+/', '-', $teks), '-'));
 
         return $slug !== '' ? $slug : 'wisata';
+    }
+
+    /**
+     * Memvalidasi koordinat dataset agar selalu bernilai float valid dan tidak NULL atau (0, 0).
+     *
+     * @return array{garis_lintang: float, garis_bujur: float}
+     */
+    private function validasiKoordinatDataset(mixed $lintangMentah, mixed $bujurMentah): array
+    {
+        // Gunakan titik pusat Sumatera Utara jika dataset tidak memiliki koordinat valid
+        $lintangBawaan = 3.5952;
+        $bujurBawaan   = 98.6722;
+
+        if (! is_numeric($lintangMentah) || ! is_numeric($bujurMentah)) {
+            return [
+                'garis_lintang' => $lintangBawaan,
+                'garis_bujur'   => $bujurBawaan,
+            ];
+        }
+
+        $lintang = (float) $lintangMentah;
+        $bujur   = (float) $bujurMentah;
+
+        $koordinatSah = is_finite($lintang)
+            && is_finite($bujur)
+            && $lintang >= -90.0
+            && $lintang <= 90.0
+            && $bujur >= -180.0
+            && $bujur <= 180.0
+            && ! ($lintang === 0.0 && $bujur === 0.0);
+
+        if (! $koordinatSah) {
+            return [
+                'garis_lintang' => $lintangBawaan,
+                'garis_bujur'   => $bujurBawaan,
+            ];
+        }
+
+        return [
+            'garis_lintang' => $lintang,
+            'garis_bujur'   => $bujur,
+        ];
     }
 
     /**

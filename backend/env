@@ -79,3 +79,5 @@
 # Pakai role admin PostgreSQL terpisah pada deployment
 # JEJAKSUMUT_DB_ADMIN_USER = 'jejaksumut_app_admin'
 # JEJAKSUMUT_DB_ADMIN_PASSWORD = ''
+# Batas maksimal tiket E-Pass aktif yang dapat dibuat per akun dalam sehari
+# JEJAKSUMUT_BATAS_EPASS_HARIAN = 3

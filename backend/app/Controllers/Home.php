@@ -54,7 +54,8 @@ class Home extends BaseController
             'versi_api'       => 'v1',
             'ringkasan_data'  => $ringkasanDatabase,
             'daftar_rute'     => [
-                'GET /api/v1/destinasi'        => 'Mengambil daftar destinasi wisata Sumatera Utara (mendukung filter ?kota= & ?kategori=)',
+                'GET /api/v1/destinasi'        => 'Mengambil daftar destinasi wisata Sumatera Utara (mendukung ?kota=, ?kategori=, ?latitude=&longitude=&radius_km=, CORS *)',
+                'GET /api/v1/wisata'           => 'Alias endpoint daftar destinasi wisata Sumatera Utara untuk integrasi kelompok mitra',
                 'GET /api/v1/destinasi/{slug}' => 'Mengambil detail lengkap satu destinasi wisata Sumatera Utara',
                 'GET /api/v1/kategori'         => 'Mengambil daftar kategori wisata Sumatera Utara',
             ],

@@ -7,6 +7,7 @@ use App\Models\PemesananModel;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\RESTful\ResourceController;
 use InvalidArgumentException;
+use OverflowException;
 use RuntimeException;
 use Throwable;
 
@@ -70,21 +71,23 @@ class PemesananApiController extends ResourceController
     }
 
     // =========================================================================
-    // GET /api/v1/pemesanan/{id}
+    // GET /api/v1/pemesanan/{kode_atau_id}
     // Detail satu tiket untuk halaman E-Ticket (dibaca dari SQL View).
     // =========================================================================
-    public function show($id = null): ResponseInterface
+    public function show($kodeAtauId = null): ResponseInterface
     {
-        if (empty($id) || ! is_numeric($id)) {
-            return $this->kirimGagal('ID pemesanan tidak valid.', ResponseInterface::HTTP_BAD_REQUEST);
+        $kunci = trim((string) $kodeAtauId);
+        $validFormat = $kunci !== '' && (ctype_digit($kunci) || preg_match('/^JSM-[A-Z0-9-]+$/i', $kunci) === 1);
+        if (! $validFormat) {
+            return $this->kirimGagal('ID atau kode pemesanan tidak valid.', ResponseInterface::HTTP_BAD_REQUEST);
         }
 
         $pemesananModel = new PemesananModel();
-        $tiket          = $pemesananModel->ambilSatuRingkasan((int) $id);
+        $tiket          = $pemesananModel->ambilSatuRingkasanBerdasarkanKodeAtauId($kunci);
 
         if ($tiket === null) {
             return $this->kirimGagal(
-                'Tiket dengan ID ' . $id . ' tidak ditemukan.',
+                'Tiket dengan referensi ' . $kunci . ' tidak ditemukan.',
                 ResponseInterface::HTTP_NOT_FOUND
             );
         }
@@ -174,13 +177,28 @@ class PemesananApiController extends ResourceController
         $pemesananModel = new PemesananModel();
 
         try {
-            // Transaksi ACID: FOR SHARE lock harga + fn_buat_kode_pemesanan + insert + commit/rollback
+            // Transaksi ACID: advisory lock kuota + FOR SHARE harga + fn_buat_kode_pemesanan + insert
             $tiketBaru = $pemesananModel->buatPemesananDenganTransaksi(
                 $idPengguna,
                 $idDestinasi,
                 $tanggalKunjungan,
                 $jumlahPengunjung
             );
+        } catch (OverflowException $kesalahan) {
+            $batasHarian = $pemesananModel->ambilBatasEpassHarian();
+            $this->response
+                ->setHeader('X-RateLimit-Limit', (string) $batasHarian)
+                ->setHeader('X-RateLimit-Remaining', '0');
+
+            return $this->respond([
+                'status' => 'gagal',
+                'pesan'  => $kesalahan->getMessage(),
+                'data'   => [
+                    'batas_harian'          => $batasHarian,
+                    'jumlah_aktif_hari_ini' => $batasHarian,
+                    'sisa_kuota_hari_ini'   => 0,
+                ],
+            ], ResponseInterface::HTTP_TOO_MANY_REQUESTS);
         } catch (InvalidArgumentException $kesalahan) {
             return $this->kirimGagal($kesalahan->getMessage(), ResponseInterface::HTTP_UNPROCESSABLE_ENTITY);
         } catch (RuntimeException $kesalahan) {
@@ -199,27 +217,42 @@ class PemesananApiController extends ResourceController
             );
         }
 
+        $batasHarian        = $pemesananModel->ambilBatasEpassHarian();
+        $jumlahAktifHariIni = $pemesananModel->hitungEpassAktifHariIni($idPengguna);
+        $sisaKuotaHariIni   = max(0, $batasHarian - $jumlahAktifHariIni);
+
+        $this->response
+            ->setHeader('X-RateLimit-Limit', (string) $batasHarian)
+            ->setHeader('X-RateLimit-Remaining', (string) $sisaKuotaHariIni);
+
         $tiketBaru['total_harga_terformat'] = $this->formatRupiah((int) $tiketBaru['total_harga']);
 
         return $this->respond([
-            'status' => 'berhasil',
-            'pesan'  => 'Tiket berhasil dipesan dengan kode ' . $tiketBaru['kode_pemesanan'] . '.',
-            'data'   => $tiketBaru,
+            'status'       => 'berhasil',
+            'pesan'        => 'Tiket berhasil dipesan dengan kode ' . $tiketBaru['kode_pemesanan'] . '.',
+            'kuota_harian' => [
+                'batas_harian'          => $batasHarian,
+                'jumlah_aktif_hari_ini' => $jumlahAktifHariIni,
+                'sisa_kuota_hari_ini'   => $sisaKuotaHariIni,
+            ],
+            'data' => $tiketBaru,
         ], ResponseInterface::HTTP_CREATED);
     }
 
     // =========================================================================
-    // PATCH /api/v1/pemesanan/{id}/batal
+    // PATCH /api/v1/pemesanan/{kode_atau_id}/batal
     // Membatalkan tiket lewat Stored Procedure sp_verifikasi_pemesanan.
     // =========================================================================
-    public function batalkan($id = null): ResponseInterface
+    public function batalkan($kodeAtauId = null): ResponseInterface
     {
-        if (empty($id) || ! is_numeric($id)) {
-            return $this->kirimGagal('ID pemesanan tidak valid.', ResponseInterface::HTTP_BAD_REQUEST);
+        $kunci = trim((string) $kodeAtauId);
+        $validFormat = $kunci !== '' && (ctype_digit($kunci) || preg_match('/^JSM-[A-Z0-9-]+$/i', $kunci) === 1);
+        if (! $validFormat) {
+            return $this->kirimGagal('ID atau kode pemesanan tidak valid.', ResponseInterface::HTTP_BAD_REQUEST);
         }
 
         $pemesananModel = new PemesananModel();
-        $tiket          = $pemesananModel->ambilSatuRingkasan((int) $id);
+        $tiket          = $pemesananModel->ambilSatuRingkasanBerdasarkanKodeAtauId($kunci);
 
         if ($tiket === null) {
             return $this->kirimGagal('Tiket tidak ditemukan.', ResponseInterface::HTTP_NOT_FOUND);
@@ -259,7 +292,7 @@ class PemesananApiController extends ResourceController
 
         try {
             // Stored Procedure mengunci baris (FOR UPDATE) sebelum mengubah status
-            $tiketTerbaru = $pemesananModel->ubahStatusDenganProsedur((int) $id, 'dibatalkan');
+            $tiketTerbaru = $pemesananModel->ubahStatusDenganProsedur((int) $tiket['id'], 'dibatalkan');
         } catch (Throwable $kesalahan) {
             log_message('error', 'Gagal membatalkan pemesanan: ' . $kesalahan->getMessage());
 

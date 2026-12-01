@@ -32,6 +32,8 @@ final class KonflikDestinasiTest extends CIUnitTestCase
             'id_kategori' => $kategori['id'],
             'kode_kabupaten' => $wilayah['kode_kabupaten'],
             'harga_tiket' => 10000,
+            'garis_lintang' => 3.5952,
+            'garis_bujur' => 98.6722,
             'deskripsi' => 'Data sementara untuk pengujian konflik edit Admin.',
         ])['data'];
         $this->idBuatan[] = (int) $data['id'];

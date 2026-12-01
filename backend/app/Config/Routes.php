@@ -14,9 +14,16 @@ $routes->get('/', 'Home::index');
 // ============================================================
 $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], function ($routes) {
 
+    // Tangani permintaan preflight CORS (OPTIONS) untuk seluruh endpoint API v1
+    $routes->options('(:any)', static function () {
+        return service('response')->setStatusCode(204);
+    });
+
     // --- Destinasi Wisata Publik (Anggota 1) ---
     $routes->get('destinasi', 'DestinasiApiController::index');
     $routes->get('destinasi/(:segment)', 'DestinasiApiController::show/$1');
+    $routes->get('wisata', 'DestinasiApiController::index');
+    $routes->get('wisata/(:segment)', 'DestinasiApiController::show/$1');
 
     // --- Kategori & Wilayah Kabupaten/Kota (Anggota 1) ---
     $routes->get('kategori', 'KategoriApiController::index');
@@ -47,14 +54,14 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], function ($rout
     // GET  /api/v1/pemesanan?id_pengguna=X  → Daftar riwayat tiket pengguna
     $routes->get('pemesanan', 'PemesananApiController::index', ['filter' => 'autentikasiToken']);
 
-    // GET  /api/v1/pemesanan/{id}            → Detail 1 tiket untuk E-Ticket
-    $routes->get('pemesanan/(:num)', 'PemesananApiController::show/$1', ['filter' => 'autentikasiToken']);
+    // GET  /api/v1/pemesanan/{kode_atau_id} -> Detail 1 tiket untuk E-Ticket
+    $routes->get('pemesanan/(:segment)', 'PemesananApiController::show/$1', ['filter' => 'autentikasiToken']);
 
     // POST /api/v1/pemesanan                 → Buat pesanan tiket baru
     $routes->post('pemesanan', 'PemesananApiController::create', ['filter' => 'autentikasiToken']);
 
-    // PATCH /api/v1/pemesanan/{id}/batal    → Batalkan tiket (status menunggu)
-    $routes->patch('pemesanan/(:num)/batal', 'PemesananApiController::batalkan/$1', ['filter' => 'autentikasiToken']);
+    // PATCH /api/v1/pemesanan/{kode_atau_id}/batal -> Batalkan tiket (status menunggu)
+    $routes->patch('pemesanan/(:segment)/batal', 'PemesananApiController::batalkan/$1', ['filter' => 'autentikasiToken']);
 
     // --- Ulasan & Rating Bintang ---
     // GET  /api/v1/ulasan?id_destinasi=X     → Daftar ulasan destinasi

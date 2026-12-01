@@ -54,6 +54,68 @@ class DestinasiApiController extends ResourceController
             ], ResponseInterface::HTTP_OK);
         }
 
+        // Validasi parameter koordinat spasial opsional untuk pencarian radius mitra
+        $lintangMentah = $this->request->getGet('latitude') ?? $this->request->getGet('lat');
+        $bujurMentah   = $this->request->getGet('longitude') ?? $this->request->getGet('lng');
+        $radiusMentah  = $this->request->getGet('radius_km');
+
+        $adaLintang = $lintangMentah !== null && trim((string) $lintangMentah) !== '';
+        $adaBujur   = $bujurMentah !== null && trim((string) $bujurMentah) !== '';
+        $adaRadius  = $radiusMentah !== null && trim((string) $radiusMentah) !== '';
+
+        if ($adaLintang !== $adaBujur) {
+            return $this->respond([
+                'status' => 'gagal',
+                'pesan'  => 'Parameter latitude dan longitude harus dikirim berpasangan.',
+                'data'   => null,
+            ], ResponseInterface::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $lintangSpasial = null;
+        $bujurSpasial   = null;
+        $radiusSpasial  = null;
+
+        if ($adaLintang && $adaBujur) {
+            if (! is_numeric($lintangMentah) || ! is_numeric($bujurMentah)) {
+                return $this->respond([
+                    'status' => 'gagal',
+                    'pesan'  => 'Parameter latitude dan longitude harus berupa angka desimal.',
+                    'data'   => null,
+                ], ResponseInterface::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            $lintangSpasial = (float) $lintangMentah;
+            $bujurSpasial   = (float) $bujurMentah;
+
+            if ($lintangSpasial < -90.0 || $lintangSpasial > 90.0 || $bujurSpasial < -180.0 || $bujurSpasial > 180.0) {
+                return $this->respond([
+                    'status' => 'gagal',
+                    'pesan'  => 'Nilai latitude (-90..90) atau longitude (-180..180) di luar jangkauan.',
+                    'data'   => null,
+                ], ResponseInterface::HTTP_UNPROCESSABLE_ENTITY);
+            }
+        }
+
+        if ($adaRadius) {
+            if (! $adaLintang || ! $adaBujur) {
+                return $this->respond([
+                    'status' => 'gagal',
+                    'pesan'  => 'Parameter radius_km memerlukan latitude dan longitude.',
+                    'data'   => null,
+                ], ResponseInterface::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            if (! is_numeric($radiusMentah) || (float) $radiusMentah <= 0 || (float) $radiusMentah > 2000) {
+                return $this->respond([
+                    'status' => 'gagal',
+                    'pesan'  => 'Parameter radius_km harus bernilai antara 0 hingga 2000 km.',
+                    'data'   => null,
+                ], ResponseInterface::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            $radiusSpasial = (float) $radiusMentah;
+        }
+
         // Kumpulkan parameter filter dari query string
         $filterPencarian = [
             'kata_kunci'     => trim((string) $this->request->getGet('kata_kunci')),
@@ -62,10 +124,14 @@ class DestinasiApiController extends ResourceController
             'kota'           => trim((string) $this->request->getGet('kota')),
             'harga_maksimal' => $this->request->getGet('harga_maksimal'),
             'urutan'         => trim((string) $this->request->getGet('urutan')),
+            'latitude'       => $lintangSpasial,
+            'longitude'      => $bujurSpasial,
+            'radius_km'      => $radiusSpasial,
         ];
 
-        $halaman = max(1, (int) ($this->request->getGet('halaman') ?? 1));
-        $batas   = (int) ($this->request->getGet('batas') ?? 12);
+        $halaman    = max(1, (int) ($this->request->getGet('halaman') ?? 1));
+        $batasInput = $this->request->getGet('batas') ?? $this->request->getGet('limit') ?? 12;
+        $batas      = (int) $batasInput;
         if ($batas < 1) {
             $batas = 12;
         }
@@ -164,9 +230,17 @@ class DestinasiApiController extends ResourceController
      */
     private function formatItemDestinasi(array $baris): array
     {
-        $urlFrontend = rtrim((string) env('JEJAKSUMUT_FRONTEND_URL', 'http://localhost:8081'), '/');
+        $urlFrontend  = rtrim((string) env('JEJAKSUMUT_FRONTEND_URL', 'http://localhost:8081'), '/');
+        $garisLintang = (float) $baris['garis_lintang'];
+        $garisBujur   = (float) $baris['garis_bujur'];
+        $fotoTampil   = (string) ($baris['foto_tampil'] ?? $baris['foto_utama'] ?? '');
 
-        return [
+        // Siapkan kontak utama dari no_telp atau email agar langsung terbaca oleh kartu popup mitra
+        $noTelp      = trim((string) ($baris['no_telp'] ?? ''));
+        $emailKontak = trim((string) ($baris['email'] ?? ''));
+        $kontakUtama = $noTelp !== '' ? $noTelp : $emailKontak;
+
+        $hasil = [
             'id'                  => (int) $baris['id'],
             'nama'                => $baris['nama'],
             'slug'                => $baris['slug'],
@@ -179,21 +253,31 @@ class DestinasiApiController extends ResourceController
             'kota'                => $baris['kota'],
             'provinsi'            => $baris['provinsi'] ?? 'Sumatera Utara',
             'alamat'              => $baris['alamat'] ?? null,
+            'latitude'            => $garisLintang,
+            'longitude'           => $garisBujur,
             'koordinat'           => [
-                'garis_lintang' => $baris['garis_lintang'] !== null ? (float) $baris['garis_lintang'] : null,
-                'garis_bujur'   => $baris['garis_bujur'] !== null ? (float) $baris['garis_bujur'] : null,
+                'garis_lintang' => $garisLintang,
+                'garis_bujur'   => $garisBujur,
             ],
             'harga_tiket'       => (int) ($baris['harga_tiket'] ?? 0),
             'label_harga_tiket' => $baris['label_harga_tiket'] ?? 'Gratis (Rp 0)',
             'keterangan_tiket'  => $baris['keterangan_tiket'] ?? '',
             'jam_operasional'   => $baris['jam_operasional'] ?? 'Informasi jam operasional belum tersedia',
             'deskripsi'         => $baris['deskripsi'] ?? '',
+            'kontak'            => $kontakUtama,
             'pengelola'         => $baris['pengelola'] ?? null,
             'daftar_fasilitas'  => $baris['daftar_fasilitas'] ?? [],
             'rata_rating'       => (float) ($baris['rata_rating'] ?? 0),
             'jumlah_ulasan'     => (int) ($baris['jumlah_ulasan'] ?? 0),
-            'foto_utama'        => $baris['foto_tampil'] ?? $baris['foto_utama'],
+            'foto_utama'        => $fotoTampil,
+            'foto_url'          => $fotoTampil,
             'url_detail'        => $urlFrontend . '/destinasi/' . $baris['slug'],
         ];
+
+        if (isset($baris['jarak_km']) && is_numeric($baris['jarak_km'])) {
+            $hasil['jarak_km'] = round((float) $baris['jarak_km'], 2);
+        }
+
+        return $hasil;
     }
 }

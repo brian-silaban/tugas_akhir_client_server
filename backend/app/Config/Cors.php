@@ -34,14 +34,7 @@ class Cors extends BaseConfig
          *   - ['http://localhost:8080']
          *   - ['https://www.example.com']
          */
-        'allowedOrigins' => [
-            'http://localhost:8081',
-            'http://127.0.0.1:8081',
-            'http://localhost:8082',
-            'http://127.0.0.1:8082',
-            'https://vulnera.web.id',
-            'https://jejaksumut.vulnera.web.id',
-        ],
+        'allowedOrigins' => ['*'],
 
         /**
          * Origin regex patterns for the `Access-Control-Allow-Origin` header.
@@ -54,11 +47,8 @@ class Cors extends BaseConfig
          * E.g.:
          *   - ['https://\w+\.example\.com']
          */
-        'allowedOriginsPatterns' => [
-            'https?://localhost(:[0-9]+)?',
-            'https?://127\.0\.0\.1(:[0-9]+)?',
-            'https?://([a-z0-9-]+\.)?vulnera\.web\.id(:[0-9]+)?',
-        ],
+        // Dikosongkan agar CodeIgniter mengirimkan header Access-Control-Allow-Origin: *
+        'allowedOriginsPatterns' => [],
 
         /**
          * Weather to send the `Access-Control-Allow-Credentials` header.
@@ -79,7 +69,7 @@ class Cors extends BaseConfig
          *
          * @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Headers
          */
-        'allowedHeaders' => ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With'],
+        'allowedHeaders' => ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With', 'X-API-Key'],
 
         /**
          * Set headers to expose.
@@ -90,7 +80,7 @@ class Cors extends BaseConfig
          *
          * @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Expose-Headers
          */
-        'exposedHeaders' => [],
+        'exposedHeaders' => ['X-RateLimit-Limit', 'X-RateLimit-Remaining'],
 
         /**
          * Set methods to allow.

@@ -49,8 +49,8 @@ CREATE TABLE IF NOT EXISTS destinasi (
     kota VARCHAR(100) NOT NULL,
     provinsi VARCHAR(100) NOT NULL DEFAULT 'Sumatera Utara',
     alamat TEXT NULL,
-    garis_lintang NUMERIC(10, 7) NULL,
-    garis_bujur NUMERIC(10, 7) NULL,
+    garis_lintang DOUBLE PRECISION NOT NULL CHECK (garis_lintang BETWEEN -90 AND 90),
+    garis_bujur DOUBLE PRECISION NOT NULL CHECK (garis_bujur BETWEEN -180 AND 180),
     harga_tiket INTEGER NOT NULL DEFAULT 0 CHECK (harga_tiket >= 0),
     label_harga_tiket VARCHAR(100) NOT NULL,
     keterangan_tiket VARCHAR(200) NOT NULL,
@@ -68,13 +68,15 @@ CREATE TABLE IF NOT EXISTS destinasi (
     rata_rating NUMERIC(3, 2) NOT NULL DEFAULT 0.00,
     jumlah_ulasan INTEGER NOT NULL DEFAULT 0,
     dibuat_pada TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
-    diperbarui_pada TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP
+    diperbarui_pada TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_destinasi_koordinat_non_nol CHECK (NOT (garis_lintang = 0 AND garis_bujur = 0))
 );
 
 CREATE INDEX IF NOT EXISTS destinasi_id_kategori ON destinasi(id_kategori);
 CREATE INDEX IF NOT EXISTS destinasi_kode_kabupaten ON destinasi(kode_kabupaten);
 CREATE INDEX IF NOT EXISTS destinasi_kota ON destinasi(kota);
 CREATE INDEX IF NOT EXISTS destinasi_harga_tiket ON destinasi(harga_tiket);
+CREATE INDEX IF NOT EXISTS destinasi_koordinat ON destinasi(garis_lintang, garis_bujur);
 CREATE INDEX IF NOT EXISTS destinasi_rating_ulasan ON destinasi (rata_rating DESC, jumlah_ulasan DESC, id ASC);
 
 -- 5. Tabel Master Fasilitas & Relasi Many-to-Many
@@ -120,6 +122,7 @@ CREATE TABLE IF NOT EXISTS pemesanan (
 CREATE INDEX IF NOT EXISTS pemesanan_id_pengguna ON pemesanan(id_pengguna);
 CREATE INDEX IF NOT EXISTS pemesanan_id_destinasi ON pemesanan(id_destinasi);
 CREATE INDEX IF NOT EXISTS pemesanan_status_dibuat_pada ON pemesanan (status, dibuat_pada DESC, id DESC);
+CREATE INDEX IF NOT EXISTS pemesanan_pengguna_kuota_harian ON pemesanan (id_pengguna, dibuat_pada DESC, status, tanggal_kunjungan);
 
 -- 8. Tabel Ulasan
 CREATE TABLE IF NOT EXISTS ulasan (
@@ -217,28 +220,40 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION fn_kunci_destinasi_pemesanan(INTEGER) FROM PUBLIC;
 
--- 12. Stored Function: Pembuat Kode Pemesanan Unik (JSM-YYYYMMDD-XXX + Advisory Lock)
+-- 12. Stored Function: Pembuat Kode Pemesanan Acak Anti-IDOR (JSM-XXXXX-XXXX)
 CREATE OR REPLACE FUNCTION fn_buat_kode_pemesanan(p_tanggal DATE DEFAULT CURRENT_DATE)
 RETURNS VARCHAR(40)
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_prefix VARCHAR(20);
-    v_urutan INTEGER;
+    v_alfabet CONSTANT TEXT := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    v_indeks_byte CONSTANT INTEGER[] := ARRAY[0, 1, 2, 3, 4, 5, 7, 9, 10];
+    v_bytes BYTEA;
+    v_karakter TEXT;
+    v_kode VARCHAR(40);
+    v_percobaan INTEGER := 0;
+    v_idx INTEGER;
 BEGIN
-    PERFORM pg_advisory_xact_lock(hashtext('kode_pemesanan_' || TO_CHAR(p_tanggal, 'YYYYMMDD')));
+    LOOP
+        v_percobaan := v_percobaan + 1;
+        v_bytes := decode(replace(gen_random_uuid()::TEXT, '-', ''), 'hex');
+        v_karakter := '';
 
-    v_prefix := 'JSM-' || TO_CHAR(p_tanggal, 'YYYYMMDD') || '-';
+        FOREACH v_idx IN ARRAY v_indeks_byte
+        LOOP
+            v_karakter := v_karakter || substr(v_alfabet, (get_byte(v_bytes, v_idx) % 32) + 1, 1);
+        END LOOP;
 
-    SELECT COALESCE(
-        MAX(CAST(SPLIT_PART(kode_pemesanan, '-', 3) AS INTEGER)),
-        0
-    ) + 1
-    INTO v_urutan
-    FROM pemesanan
-    WHERE kode_pemesanan ~ ('^JSM-' || TO_CHAR(p_tanggal, 'YYYYMMDD') || '-[0-9]+$');
+        v_kode := 'JSM-' || substr(v_karakter, 1, 5) || '-' || substr(v_karakter, 6, 4);
 
-    RETURN v_prefix || LPAD(v_urutan::TEXT, 3, '0');
+        IF NOT EXISTS (SELECT 1 FROM pemesanan WHERE kode_pemesanan = v_kode) THEN
+            RETURN v_kode;
+        END IF;
+
+        IF v_percobaan >= 20 THEN
+            RAISE EXCEPTION 'Gagal menghasilkan kode pemesanan acak yang unik setelah % percobaan.', v_percobaan;
+        END IF;
+    END LOOP;
 END;
 $$;
 

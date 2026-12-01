@@ -51,24 +51,37 @@ class DestinasiModel extends Model
      */
     public function ambilKatalogTerfilter(array $filterPencarian = [], int $batas = 12, int $offset = 0): array
     {
-        $builder = $this->select(
-            'destinasi.*,
+        $kolomSelect = 'destinasi.*,
              kategori.nama AS nama_kategori,
              kategori.slug AS slug_kategori,
              kabupaten_kota.nama_kabupaten_kota,
              kabupaten_kota.jenis_daerah,
-             kabupaten_kota.ibu_kota'
-        )
+             kabupaten_kota.ibu_kota';
+
+        // Tambahkan kolom jarak_km bila filter koordinat spasial aktif
+        $filterSpasialAktif = $this->apakahFilterSpasialAktif($filterPencarian);
+        if ($filterSpasialAktif) {
+            $ekspresiJarak = $this->buatEkspresiJarakKm(
+                (float) $filterPencarian['latitude'],
+                (float) $filterPencarian['longitude']
+            );
+            $kolomSelect .= ', ' . $ekspresiJarak . ' AS jarak_km';
+        }
+
+        $builder = $this->select($kolomSelect, false)
             ->join('kategori', 'kategori.id = destinasi.id_kategori')
             ->join('kabupaten_kota', 'kabupaten_kota.kode_kabupaten = destinasi.kode_kabupaten');
 
         $this->terapkanFilterKatalog($builder, $filterPencarian);
 
-        $urutan = $filterPencarian['urutan'] ?? 'terbaik';
+        $urutan = trim((string) ($filterPencarian['urutan'] ?? ''));
         if ($urutan === 'harga_terendah') {
             $builder->orderBy('destinasi.harga_tiket', 'ASC')->orderBy('destinasi.id', 'ASC');
         } elseif ($urutan === 'terbaru') {
             $builder->orderBy('destinasi.id', 'DESC');
+        } elseif ($filterSpasialAktif && ($urutan === '' || $urutan === 'jarak_terdekat')) {
+            // Urutkan dari destinasi terdekat jika pencarian spasial dipakai tanpa urutan khusus
+            $builder->orderBy('jarak_km', 'ASC', false)->orderBy('destinasi.id', 'ASC');
         } else {
             // Prioritaskan destinasi dengan rating tertinggi, jumlah ulasan terbanyak, dan data kaya
             $builder->orderBy('destinasi.rata_rating', 'DESC')
@@ -124,12 +137,58 @@ class DestinasiModel extends Model
         }
 
         if (! empty($filterPencarian['kota'])) {
-            $builder->like('destinasi.kota', trim((string) $filterPencarian['kota']), 'both', null, true);
+            // Bersihkan prefiks administratif agar ?kota=Kabupaten Samosir dan ?kota=Samosir sama-sama cocok
+            $kotaMentah = trim((string) $filterPencarian['kota']);
+            $kotaBersih = trim((string) preg_replace('/^(kabupaten|kota)\s+/i', '', $kotaMentah));
+            if ($kotaBersih === '') {
+                $kotaBersih = $kotaMentah;
+            }
+
+            $builder->groupStart()
+                ->like('destinasi.kota', $kotaBersih, 'both', null, true)
+                ->orLike('kabupaten_kota.nama_kabupaten_kota', $kotaBersih, 'both', null, true)
+                ->groupEnd();
         }
 
         if (isset($filterPencarian['harga_maksimal']) && $filterPencarian['harga_maksimal'] !== '') {
             $builder->where('destinasi.harga_tiket <=', (int) $filterPencarian['harga_maksimal']);
         }
+
+        if ($this->apakahFilterSpasialAktif($filterPencarian) && ! empty($filterPencarian['radius_km'])) {
+            $ekspresiJarak = $this->buatEkspresiJarakKm(
+                (float) $filterPencarian['latitude'],
+                (float) $filterPencarian['longitude']
+            );
+            $radiusKm = sprintf('%.4F', (float) $filterPencarian['radius_km']);
+            $builder->where($ekspresiJarak . ' <= ' . $radiusKm, null, false);
+        }
+    }
+
+    /**
+     * Memeriksa apakah parameter koordinat spasial lengkap untuk menghitung jarak Haversine.
+     *
+     * @param array<string, mixed> $filterPencarian
+     */
+    private function apakahFilterSpasialAktif(array $filterPencarian): bool
+    {
+        return isset($filterPencarian['latitude'], $filterPencarian['longitude'])
+            && is_numeric($filterPencarian['latitude'])
+            && is_numeric($filterPencarian['longitude']);
+    }
+
+    /**
+     * Menyusun ekspresi SQL Haversine PostgreSQL untuk menghitung jarak dalam kilometer.
+     */
+    private function buatEkspresiJarakKm(float $lintangAsal, float $bujurAsal): string
+    {
+        $lintangTerformat = sprintf('%.8F', $lintangAsal);
+        $bujurTerformat   = sprintf('%.8F', $bujurAsal);
+
+        return '(6371.0 * ACOS(LEAST(1.0, GREATEST(-1.0, '
+            . 'COS(RADIANS(' . $lintangTerformat . ')) * COS(RADIANS(destinasi.garis_lintang)) '
+            . '* COS(RADIANS(destinasi.garis_bujur) - RADIANS(' . $bujurTerformat . ')) '
+            . '+ SIN(RADIANS(' . $lintangTerformat . ')) * SIN(RADIANS(destinasi.garis_lintang))'
+            . '))))';
     }
 
     /**

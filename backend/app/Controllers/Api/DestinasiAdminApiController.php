@@ -20,8 +20,8 @@ class DestinasiAdminApiController extends BasisAdminApiController
         'foto_utama' => 'permit_empty|max_length[2000]|valid_url_strict[http,https]',
         'jam_buka' => 'permit_empty|regex_match[/^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/D]',
         'jam_tutup' => 'permit_empty|regex_match[/^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/D]',
-        'garis_lintang' => 'permit_empty|decimal|greater_than_equal_to[-90]|less_than_equal_to[90]',
-        'garis_bujur' => 'permit_empty|decimal|greater_than_equal_to[-180]|less_than_equal_to[180]',
+        'garis_lintang' => 'required|numeric|greater_than_equal_to[-90]|less_than_equal_to[90]',
+        'garis_bujur' => 'required|numeric|greater_than_equal_to[-180]|less_than_equal_to[180]',
     ];
 
     public function show($id = null): ResponseInterface
@@ -189,10 +189,27 @@ class DestinasiAdminApiController extends BasisAdminApiController
             $masukan['keterangan_tiket'] = '';
         }
 
-        foreach (['alamat', 'jam_buka', 'jam_tutup', 'garis_lintang', 'garis_bujur'] as $kolom) {
+        foreach (['alamat', 'jam_buka', 'jam_tutup'] as $kolom) {
             if (($masukan[$kolom] ?? null) === '') {
                 $masukan[$kolom] = null;
             }
+        }
+        foreach (['garis_lintang', 'garis_bujur'] as $kolomKoordinat) {
+            if (array_key_exists($kolomKoordinat, $masukan)) {
+                $masukan[$kolomKoordinat] = (float) $masukan[$kolomKoordinat];
+            }
+        }
+
+        // Pastikan kombinasi koordinat efektif tidak bernilai (0, 0)
+        $lintangEfektif = array_key_exists('garis_lintang', $masukan)
+            ? (float) $masukan['garis_lintang']
+            : (float) ($destinasiLama['garis_lintang'] ?? 0);
+        $bujurEfektif = array_key_exists('garis_bujur', $masukan)
+            ? (float) $masukan['garis_bujur']
+            : (float) ($destinasiLama['garis_bujur'] ?? 0);
+
+        if ($lintangEfektif === 0.0 && $bujurEfektif === 0.0) {
+            return $this->gagal(422, 'Koordinat (0, 0) tidak valid. Masukkan titik koordinat lokasi wisata di Sumatera Utara.');
         }
         foreach (['foto_utama', 'sub_kategori'] as $kolom) {
             if (array_key_exists($kolom, $masukan)) {
@@ -243,6 +260,9 @@ class DestinasiAdminApiController extends BasisAdminApiController
         }
         if (preg_match('/"destinasi_(?:id_kategori|kode_kabupaten)_(?:foreign|fkey)"/', $pesan)) {
             return $this->gagal(422, 'Kategori atau kabupaten/kota tidak tersedia.');
+        }
+        if (preg_match('/"chk_destinasi_(?:garis_lintang|garis_bujur|koordinat_non_nol)"/', $pesan)) {
+            return $this->gagal(422, 'Koordinat garis lintang dan garis bujur wajib diisi dengan titik lokasi yang valid.');
         }
 
         log_message('error', 'Operasi database destinasi admin gagal: {pesan}', ['pesan' => $pesan]);

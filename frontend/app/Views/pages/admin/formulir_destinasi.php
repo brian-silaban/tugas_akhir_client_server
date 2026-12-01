@@ -87,11 +87,11 @@ $konflikEdit = $id !== null && (int) session()->getFlashdata('konflik_destinasi'
             <label class="lebar-penuh">Alamat
                 <input name="alamat" maxlength="2000" value="<?= esc($nilai('alamat'), 'attr') ?>">
             </label>
-            <label>Garis lintang
-                <input name="garis_lintang" type="number" step="any" min="-90" max="90" value="<?= esc($nilai('garis_lintang'), 'attr') ?>">
+            <label>Garis lintang *
+                <input name="garis_lintang" type="number" step="any" min="-90" max="90" required value="<?= esc($nilai('garis_lintang'), 'attr') ?>">
             </label>
-            <label>Garis bujur
-                <input name="garis_bujur" type="number" step="any" min="-180" max="180" value="<?= esc($nilai('garis_bujur'), 'attr') ?>">
+            <label>Garis bujur *
+                <input name="garis_bujur" type="number" step="any" min="-180" max="180" required value="<?= esc($nilai('garis_bujur'), 'attr') ?>">
             </label>
             <label>Jam buka (WIB)
                 <input name="jam_buka" type="time" step="1" value="<?= esc($nilai('jam_buka'), 'attr') ?>">
