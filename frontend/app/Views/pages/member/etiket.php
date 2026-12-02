@@ -3,25 +3,57 @@
 <?= $this->section('konten') ?>
 <?php
 $etiket      = is_array($data_etiket ?? null) ? $data_etiket : [];
-$statusTiket = (string) ($etiket['status'] ?? '');
+$statusTiket = (string) ($etiket['status'] ?? 'menunggu');
 $pesanSukses = (string) (session('pesan_sukses') ?? '');
 $pesanError  = (string) (session('pesan_error') ?? '');
 
-if ($statusTiket === 'lunas') {
-    $kelasStatus = 'bg-[#e4f3ea] text-[#174d32] border-[#9fd4b5]';
-    $ikonStatus  = 'verified';
-    $labelStatus = 'Terverifikasi · Lunas';
-    $catatanStub = 'Tiket aktif. Tunjukkan QR Code ini kepada petugas loket saat kedatangan.';
-} elseif ($statusTiket === 'dibatalkan') {
-    $kelasStatus = 'bg-[#f2e8e4] text-[#6b4e45] border-[#d9c5bd]';
-    $ikonStatus  = 'cancel';
-    $labelStatus = 'Dibatalkan';
-    $catatanStub = 'Tiket ini telah dibatalkan dan tidak lagi berlaku untuk masuk destinasi.';
+// Evaluasi status E-Pass otomatis berdasarkan tanggal kunjungan (WIB) tanpa cron job.
+$zonaWib                = new \DateTimeZone('Asia/Jakarta');
+$hariIniWib             = (new \DateTimeImmutable('today', $zonaWib))->format('Y-m-d');
+$tanggalKunjunganMentah = substr(trim((string) ($etiket['tanggal_kunjungan'] ?? '')), 0, 10);
+$lewatTanggal           = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalKunjunganMentah) === 1
+    && $hariIniWib > $tanggalKunjunganMentah;
+
+$statusEpass = (string) ($etiket['status_epass'] ?? '');
+if ($statusEpass === '') {
+    if ($statusTiket === 'dibatalkan') {
+        $statusEpass = 'dibatalkan';
+    } elseif ($statusTiket === 'lunas') {
+        $statusEpass = 'lunas';
+    } elseif ($lewatTanggal) {
+        $statusEpass = 'kedaluwarsa';
+    } else {
+        $statusEpass = 'aktif';
+    }
+}
+
+$qrNonaktif = false;
+if ($statusEpass === 'lunas') {
+    $kelasStatus  = 'bg-[#e4f3ea] text-[#174d32] border-[#9fd4b5]';
+    $ikonStatus   = 'verified';
+    $labelStatus  = 'Terverifikasi · Lunas';
+    $badgeBawahQr = 'Scan di Loket Masuk';
+    $catatanStub  = 'Pembayaran tiket telah diverifikasi. Tunjukkan e-pass ini kepada petugas loket saat kedatangan.';
+} elseif ($statusEpass === 'dibatalkan') {
+    $kelasStatus  = 'bg-[#f2e8e4] text-[#6b4e45] border-[#d9c5bd]';
+    $ikonStatus   = 'cancel';
+    $labelStatus  = 'Dibatalkan';
+    $badgeBawahQr = 'Tidak Berlaku';
+    $catatanStub  = 'E-pass ini telah dibatalkan dan tidak lagi berlaku untuk masuk destinasi.';
+    $qrNonaktif   = true;
+} elseif ($statusEpass === 'kedaluwarsa') {
+    $kelasStatus  = 'bg-[#fdece7] text-[#8c2d08] border-[#e8b8a7]';
+    $ikonStatus   = 'event_busy';
+    $labelStatus  = 'Kedaluwarsa';
+    $badgeBawahQr = 'Kedaluwarsa';
+    $catatanStub  = 'E-pass ini sudah hangus otomatis karena melewati tanggal kunjungan.';
+    $qrNonaktif   = true;
 } else {
-    $kelasStatus = 'bg-[#fff3dc] text-[#85420e] border-[#f0c784]';
-    $ikonStatus  = 'schedule';
-    $labelStatus = 'Menunggu Verifikasi';
-    $catatanStub = 'Simpan kode tiket ini. Pengelola akan memverifikasi pembayaran sebelum status menjadi Lunas.';
+    $kelasStatus  = 'bg-[#fff3dc] text-[#7c3b0a] border-[#f0c784]';
+    $ikonStatus   = 'confirmation_number';
+    $labelStatus  = 'Aktif / Bayar di Loket';
+    $badgeBawahQr = 'Scan di Loket Masuk';
+    $catatanStub  = 'Tunjukkan e-pass ini di loket saat membayar. Tiket otomatis hangus jika melewati tanggal kunjungan.';
 }
 
 // Format tanggal lengkap berbahasa Indonesia tanpa bergantung pada locale server.
@@ -81,7 +113,7 @@ $alamatDestinasi  = trim((string) ($etiket['alamat_destinasi'] ?? ''));
 $tanggalKunjungan = $formatTanggalLengkap($etiket['tanggal_kunjungan'] ?? null);
 $tanggalRingkas   = $formatTanggalRingkas($etiket['tanggal_kunjungan'] ?? null);
 $waktuPemesanan   = $formatWaktuPesan($etiket['dibuat_pada'] ?? null);
-$waktuCetak       = $formatWaktuPesan(date('Y-m-d H:i:s'));
+$waktuCetak       = $formatWaktuPesan((new \DateTimeImmutable('now', $zonaWib))->format('Y-m-d H:i:s'));
 
 // Tampilkan label harga yang jelas dan ramah wisatawan, termasuk tiket gratis.
 if ($totalHarga <= 0) {
@@ -421,10 +453,10 @@ $polaFinderAktif = static function (int $barisLokal, int $kolomLokal): bool {
                 <!-- QR Code Verifikasi Loket dengan Quiet Zone Standar -->
                 <div class="relative rounded-xl border border-[#e2d3cb] bg-white px-4 py-3.5 flex flex-col items-center gap-2 shadow-xs">
                     <svg viewBox="-1 -1 23 23"
-                         class="w-28 h-28 text-[#1e1b19] <?= $statusTiket === 'dibatalkan' ? 'opacity-30' : '' ?>"
+                         class="w-28 h-28 text-[#1e1b19] <?= $qrNonaktif ? 'opacity-30' : '' ?>"
                          shape-rendering="crispEdges"
                          role="img"
-                         aria-label="Kode QR verifikasi tiket <?= esc($kodePemesanan, 'attr') ?>">
+                         aria-label="Kode QR verifikasi e-pass <?= esc($kodePemesanan, 'attr') ?>">
                         <rect x="-1" y="-1" width="23" height="23" fill="#ffffff" />
                         <?php
                         for ($baris = 0; $baris < $ukuranQr; $baris++) {
@@ -451,13 +483,13 @@ $polaFinderAktif = static function (int $barisLokal, int $kolomLokal): bool {
                         ?>
                     </svg>
 
-                    <?php if ($statusTiket === 'dibatalkan') : ?>
-                        <span class="rounded-md border border-[#b53801]/40 bg-[#fff2ee] px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.14em] text-[#b53801] uppercase">
-                            Tidak Berlaku
+                    <?php if ($qrNonaktif) : ?>
+                        <span class="rounded-md border border-[#b53801]/40 bg-[#fff2ee] px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.14em] text-[#8c2d08] uppercase">
+                            <?= esc($badgeBawahQr) ?>
                         </span>
                     <?php else : ?>
                         <span class="font-mono text-[10px] font-bold tracking-[0.14em] text-[#574c47] uppercase">
-                            Scan di Loket Masuk
+                            <?= esc($badgeBawahQr) ?>
                         </span>
                     <?php endif; ?>
                 </div>
@@ -495,11 +527,11 @@ $polaFinderAktif = static function (int $barisLokal, int $kolomLokal): bool {
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#eef5f6] text-[11px] font-bold text-[#00545b] tabular-nums">2</span>
-                    <span>Tiket hanya sah digunakan untuk masuk apabila status pada E-Pass telah berubah menjadi <strong>Terverifikasi · Lunas</strong>.</span>
+                    <span>E-Pass berstatus <strong>Aktif / Bayar di Loket</strong> ditunjukkan saat pembayaran di loket masuk, kemudian petugas akan mencatat verifikasi pembayaran.</span>
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#eef5f6] text-[11px] font-bold text-[#00545b] tabular-nums">3</span>
-                    <span>E-Ticket berlaku pada tanggal kunjungan <strong><?= esc($tanggalRingkas) ?></strong> sesuai jam operasional destinasi wisata.</span>
+                    <span>E-Pass berlaku hingga tanggal kunjungan <strong><?= esc($tanggalRingkas) ?></strong> sesuai jam operasional dan otomatis hangus apabila melewati tanggal tersebut.</span>
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#eef5f6] text-[11px] font-bold text-[#00545b] tabular-nums">4</span>
@@ -510,16 +542,16 @@ $polaFinderAktif = static function (int $barisLokal, int $kolomLokal): bool {
 
         <!-- Catatan Kaki Resmi Dokumen Cetak -->
         <div class="print-only items-center justify-between gap-4 pt-2 border-t border-[#e5d7d0] text-[10px] text-[#78716c]">
-            <span>JejakSumut — Portal Pariwisata Provinsi Sumatera Utara</span>
+            <span>JejakSumut · Portal Pariwisata Provinsi Sumatera Utara</span>
             <span class="font-mono tabular-nums">Verifikasi Elektronik · <?= esc($kodePemesanan) ?></span>
         </div>
 
     </div>
 
-    <?php if ($statusTiket === 'menunggu') : ?>
+    <?php if ($statusEpass === 'aktif') : ?>
         <div class="no-print mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-[#e5d7d0] bg-surface-container-lowest px-5 py-4">
             <p class="text-sm text-on-surface-variant">
-                Berubah rencana? Tiket berstatus menunggu verifikasi masih dapat dibatalkan.
+                Berubah rencana? E-Pass berstatus Aktif / Bayar di Loket masih dapat dibatalkan sebelum melewati tanggal kunjungan.
             </p>
             <form action="<?= base_url('pemesanan/batal/' . $idPemesanan) ?>"
                   method="post"
@@ -539,6 +571,17 @@ $polaFinderAktif = static function (int $barisLokal, int $kolomLokal): bool {
                     <span data-teks-tombol>Batalkan Tiket</span>
                 </button>
             </form>
+        </div>
+    <?php elseif ($statusEpass === 'kedaluwarsa') : ?>
+        <div role="status" class="no-print mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-[#e8b8a7] bg-[#fdece7] px-5 py-4">
+            <p class="text-sm font-medium text-[#8c2d08]">
+                E-Pass ini telah melewati tanggal kunjungan dan otomatis kedaluwarsa. Buat reservasi baru apabila ingin menjadwalkan ulang kunjungan.
+            </p>
+            <a href="<?= base_url('destinasi') ?>"
+               class="transisi-etiket cursor-pointer shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-[#8c2d08] bg-white px-4 py-2 text-sm font-semibold text-[#8c2d08] hover:bg-[#fff6f3] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition">
+                <span class="material-symbols-outlined text-lg" aria-hidden="true">explore</span>
+                <span>Pesan Ulang Destinasi</span>
+            </a>
         </div>
     <?php endif; ?>
 

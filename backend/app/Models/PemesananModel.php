@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use CodeIgniter\Model;
+use DateTimeImmutable;
+use DateTimeZone;
 use DomainException;
 use InvalidArgumentException;
 use OverflowException;
@@ -115,7 +117,12 @@ class PemesananModel extends Model
 
             $this->db->transCommit();
 
-            return $this->ambilBerdasarkanKode($kodePemesanan) ?? $dataPemesananBaru;
+            $ringkasanBaru = $this->ambilBerdasarkanKode($kodePemesanan);
+            if ($ringkasanBaru !== null) {
+                return $ringkasanBaru;
+            }
+
+            return self::lengkapiStatusEpass($dataPemesananBaru);
         } catch (Throwable $kesalahan) {
             // Rollback otomatis sehingga tidak ada data setengah tersimpan
             $this->db->transRollback();
@@ -140,7 +147,7 @@ class PemesananModel extends Model
         try {
             // Tahan kunci sampai CALL selesai agar pembatalan member juga ikut terserialisasi.
             $pemesanan = $this->db->query(
-                'SELECT status FROM pemesanan WHERE id = ? FOR UPDATE',
+                'SELECT status, tanggal_kunjungan FROM pemesanan WHERE id = ? FOR UPDATE',
                 [$idPemesanan]
             )->getRowArray();
 
@@ -150,6 +157,9 @@ class PemesananModel extends Model
             }
             if ($pemesanan['status'] !== 'menunggu') {
                 throw new DomainException('Pemesanan sudah diproses. Muat ulang daftar pemesanan.');
+            }
+            if (self::apakahTanggalKedaluwarsa((string) ($pemesanan['tanggal_kunjungan'] ?? ''))) {
+                throw new DomainException('E-Pass sudah kedaluwarsa karena melewati tanggal kunjungan.');
             }
 
             $berhasil = $this->db->query('CALL sp_verifikasi_pemesanan(?, ?)', [$idPemesanan, $statusBaru]);
@@ -184,7 +194,14 @@ class PemesananModel extends Model
             $builder->where('id_pengguna', $idPengguna);
         }
 
-        return $builder->get()->getResultArray();
+        $daftarPemesanan = $builder->get()->getResultArray();
+        $hariIniWib      = self::tanggalHariIniWib();
+
+        foreach ($daftarPemesanan as $indeks => $dataPemesanan) {
+            $daftarPemesanan[$indeks] = self::lengkapiStatusEpass($dataPemesanan, $hariIniWib);
+        }
+
+        return $daftarPemesanan;
     }
 
     /**
@@ -203,7 +220,7 @@ class PemesananModel extends Model
             return null;
         }
 
-        return $baris;
+        return self::lengkapiStatusEpass($baris);
     }
 
     /**
@@ -222,7 +239,72 @@ class PemesananModel extends Model
             return null;
         }
 
-        return $baris;
+        return self::lengkapiStatusEpass($baris);
+    }
+
+    /**
+     * Mengambil tanggal hari ini pada zona waktu Sumatera Utara (WIB / Asia/Jakarta).
+     */
+    public static function tanggalHariIniWib(): string
+    {
+        return (new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
+    }
+
+    /**
+     * Memeriksa apakah tanggal kunjungan sudah terlewat dari hari ini (WIB).
+     */
+    public static function apakahTanggalKedaluwarsa(?string $tanggalKunjungan, ?string $tanggalAcuanWib = null): bool
+    {
+        $tanggalBersih = substr(trim((string) $tanggalKunjungan), 0, 10);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalBersih) !== 1) {
+            return false;
+        }
+
+        $tanggalAcuan = $tanggalAcuanWib ?? self::tanggalHariIniWib();
+
+        return $tanggalAcuan > $tanggalBersih;
+    }
+
+    /**
+     * Menghitung status E-Pass otomatis berbasis tanggal kunjungan tanpa cron job.
+     * Hari ini <= tanggal kunjungan menjadi Aktif / Bayar di Loket; melewati tanggal kunjungan menjadi Kedaluwarsa.
+     *
+     * @param array<string, mixed> $dataPemesanan
+     * @return array<string, mixed>
+     */
+    public static function lengkapiStatusEpass(array $dataPemesanan, ?string $tanggalAcuanWib = null): array
+    {
+        $statusAsli       = (string) ($dataPemesanan['status'] ?? 'menunggu');
+        $tanggalKunjungan = (string) ($dataPemesanan['tanggal_kunjungan'] ?? '');
+
+        if ($statusAsli === 'dibatalkan') {
+            $statusEpass          = 'dibatalkan';
+            $labelStatusEpass     = 'Dibatalkan';
+            $apakahKedaluwarsa    = false;
+            $apakahBisaDibatalkan = false;
+        } elseif ($statusAsli === 'lunas') {
+            $statusEpass          = 'lunas';
+            $labelStatusEpass     = 'Terverifikasi · Lunas';
+            $apakahKedaluwarsa    = false;
+            $apakahBisaDibatalkan = false;
+        } elseif (self::apakahTanggalKedaluwarsa($tanggalKunjungan, $tanggalAcuanWib)) {
+            $statusEpass          = 'kedaluwarsa';
+            $labelStatusEpass     = 'Kedaluwarsa';
+            $apakahKedaluwarsa    = true;
+            $apakahBisaDibatalkan = false;
+        } else {
+            $statusEpass          = 'aktif';
+            $labelStatusEpass     = 'Aktif / Bayar di Loket';
+            $apakahKedaluwarsa    = false;
+            $apakahBisaDibatalkan = true;
+        }
+
+        $dataPemesanan['status_epass']           = $statusEpass;
+        $dataPemesanan['label_status_epass']     = $labelStatusEpass;
+        $dataPemesanan['apakah_kedaluwarsa']     = $apakahKedaluwarsa;
+        $dataPemesanan['apakah_bisa_dibatalkan'] = $apakahBisaDibatalkan;
+
+        return $dataPemesanan;
     }
 
     /**

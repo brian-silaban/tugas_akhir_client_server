@@ -6,6 +6,7 @@ use App\Models\DestinasiModel;
 use App\Models\PemesananModel;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\RESTful\ResourceController;
+use DomainException;
 use InvalidArgumentException;
 use OverflowException;
 use RuntimeException;
@@ -167,7 +168,7 @@ class PemesananApiController extends ResourceController
             );
         }
 
-        if (strtotime($tanggalKunjungan) < strtotime('today')) {
+        if ($tanggalKunjungan < PemesananModel::tanggalHariIniWib()) {
             return $this->kirimGagal(
                 'Tanggal kunjungan tidak boleh di masa lampau.',
                 ResponseInterface::HTTP_UNPROCESSABLE_ENTITY
@@ -282,23 +283,35 @@ class PemesananApiController extends ResourceController
             );
         }
 
-        // Tiket hanya bisa dibatalkan selama statusnya masih 'menunggu'
+        // E-Pass hanya bisa dibatalkan selama berstatus aktif dan belum melewati tanggal kunjungan.
         if ($tiket['status'] !== 'menunggu') {
             return $this->kirimGagal(
-                'Tiket hanya bisa dibatalkan saat statusnya masih "menunggu".',
+                'E-Pass hanya bisa dibatalkan selama berstatus Aktif / Bayar di Loket.',
+                ResponseInterface::HTTP_CONFLICT
+            );
+        }
+
+        if (! empty($tiket['apakah_kedaluwarsa'])) {
+            return $this->kirimGagal(
+                'E-Pass sudah kedaluwarsa karena melewati tanggal kunjungan dan tidak dapat dibatalkan.',
                 ResponseInterface::HTTP_CONFLICT
             );
         }
 
         try {
-            // Stored Procedure mengunci baris (FOR UPDATE) sebelum mengubah status
+            // Stored Procedure mengunci baris (FOR UPDATE) sebelum mengubah status.
             $tiketTerbaru = $pemesananModel->ubahStatusDenganProsedur((int) $tiket['id'], 'dibatalkan');
+        } catch (DomainException $kesalahan) {
+            return $this->kirimGagal(
+                $kesalahan->getMessage(),
+                ResponseInterface::HTTP_CONFLICT
+            );
         } catch (Throwable $kesalahan) {
             log_message('error', 'Gagal membatalkan pemesanan: ' . $kesalahan->getMessage());
 
             return $this->kirimGagal(
-                'Status tiket berubah di saat yang sama. Muat ulang halaman lalu coba lagi.',
-                ResponseInterface::HTTP_CONFLICT
+                'Gagal membatalkan E-Pass pada server. Silakan coba lagi.',
+                ResponseInterface::HTTP_INTERNAL_SERVER_ERROR
             );
         }
 

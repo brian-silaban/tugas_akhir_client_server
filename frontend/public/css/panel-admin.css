@@ -283,6 +283,11 @@ a.kartu-kpi:hover {
     color: #ffffff;
     box-shadow: 0 12px 28px rgba(0, 84, 91, 0.2);
 }
+a.kartu-kpi.unggulan:hover {
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.25);
+    box-shadow: 0 14px 32px rgba(0, 84, 91, 0.28);
+}
 
 .kepala-kpi {
     display: flex;
@@ -406,7 +411,8 @@ a.kartu-kpi:hover {
     font-variant-numeric: tabular-nums;
 }
 .status.aktif, .status.lunas { color: #21583e; background: #e4f1e8; }
-.status.menunggu, .status.simulasi { color: #85420e; background: #fff0d6; }
+.status.menunggu, .status.aktif-loket, .status.simulasi { color: #7c3b0a; background: #fff3dc; }
+.status.kedaluwarsa { color: #8c2d08; background: #fdece7; }
 .status.dibatalkan { color: #665751; background: #eee7e3; }
 .status.rating { color: #85420e; background: #fff0d6; }
 .status.rating .material-symbols-outlined { font-size: 14px; color: #d97706; }
@@ -474,6 +480,7 @@ input, select, textarea {
     transition: border-color 0.15s ease;
 }
 input:hover, select:hover, textarea:hover { border-color: var(--teal); }
+select { cursor: pointer; }
 label input, label select, label textarea, .bilah label { margin-top: 0.38rem; }
 .bilah label { margin-bottom: 0.38rem; }
 textarea { resize: vertical; }

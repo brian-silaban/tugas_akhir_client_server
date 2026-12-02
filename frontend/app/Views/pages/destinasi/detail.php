@@ -322,6 +322,7 @@ $versiJsHybrid   = $ambilVersiAset('js/peta-mitra-hybrid.js');
                             <?= csrf_field() ?>
                             <input type="hidden" name="id_destinasi" value="<?= esc((string) $idDestinasi) ?>" />
 
+                            <?php $tanggalHariIniWib = (new \DateTimeImmutable('today', new \DateTimeZone('Asia/Jakarta')))->format('Y-m-d'); ?>
                             <div>
                                 <label for="tanggal_kunjungan" class="block font-label-caps text-label-caps text-outline uppercase mb-1.5">
                                     Tanggal Kunjungan
@@ -330,8 +331,8 @@ $versiJsHybrid   = $ambilVersiAset('js/peta-mitra-hybrid.js');
                                     id="tanggal_kunjungan"
                                     type="date"
                                     name="tanggal_kunjungan"
-                                    min="<?= esc(date('Y-m-d')) ?>"
-                                    value="<?= esc(date('Y-m-d')) ?>"
+                                    min="<?= esc($tanggalHariIniWib) ?>"
+                                    value="<?= esc($tanggalHariIniWib) ?>"
                                     required
                                     class="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/60 font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary"
                                 />

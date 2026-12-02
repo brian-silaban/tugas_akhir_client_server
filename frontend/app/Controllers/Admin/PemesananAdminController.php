@@ -15,7 +15,7 @@ class PemesananAdminController extends BasisAdminController
         ]);
 
         return view('pages/admin/pemesanan', [
-            'judul_halaman' => 'Pemesanan',
+            'judul_halaman' => 'Data Reservasi / Minat Kunjungan',
             'pesan_api' => $hasil['pesan_error'],
             'daftar_pemesanan' => $hasil['data']['daftar'] ?? [],
             'paginasi' => $hasil['data']['paginasi'] ?? [],
@@ -32,7 +32,7 @@ class PemesananAdminController extends BasisAdminController
         $statusFilter = $this->request->getPost('filter_status');
         $halaman = filter_var($this->request->getPost('halaman'), FILTER_VALIDATE_INT);
         $parameter = ['halaman' => min(1000000, max(1, (int) $halaman))];
-        if (in_array($statusFilter, ['menunggu', 'lunas', 'dibatalkan'], true)) {
+        if (in_array($statusFilter, ['aktif', 'menunggu', 'kedaluwarsa', 'lunas', 'dibatalkan'], true)) {
             $parameter['status'] = $statusFilter;
         }
 
