@@ -87,6 +87,8 @@ frontend/vendor/
 _modules/*
 .php-version
 .idea/
+!mobile/.idea/
+!mobile/.idea/**
 *.iml
 /nbproject/
 /nbbuild/
