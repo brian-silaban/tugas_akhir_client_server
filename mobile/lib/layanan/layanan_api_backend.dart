@@ -85,8 +85,10 @@ class LayananApiBackend {
     final uri = _bangunUri(jalur, query);
     final header = <String, String>{
       'Accept': 'application/json',
-      'Content-Type': 'application/json',
     };
+    if (isiJson != null) {
+      header['Content-Type'] = 'application/json';
+    }
 
     final token = pengelolaSesi.token;
     if (perluAuth && token != null && token.isNotEmpty) {
@@ -544,11 +546,34 @@ class LayananApiBackend {
     return ReservasiModel.dariJson(data);
   }
 
-  /// Membatalkan tiket aktif milik Member.
-  Future<String> batalkanPemesanan(int idPemesanan) async {
+  /// Membatalkan tiket aktif milik Member menggunakan ID atau kode pemesanan.
+  Future<String> batalkanPemesanan(
+    int idPemesanan, {
+    String? kodePemesanan,
+  }) async {
+    final kodeBersih = (kodePemesanan ?? '').trim();
+    final String referensi;
+    if (idPemesanan > 0) {
+      referensi = '$idPemesanan';
+    } else if (kodeBersih.isNotEmpty) {
+      referensi = kodeBersih;
+    } else {
+      throw const PengecualianApi(
+        kodeStatus: 400,
+        pesan: 'Referensi tiket tidak valid untuk dibatalkan.',
+      );
+    }
+
+    final isiPermintaan = <String, dynamic>{};
+    final penggunaAktif = pengelolaSesi.pengguna;
+    if (penggunaAktif != null && penggunaAktif.id > 0) {
+      isiPermintaan['id_pengguna'] = penggunaAktif.id;
+    }
+
     final respon = await _kirimPermintaan(
       metode: 'PATCH',
-      jalur: '/pemesanan/$idPemesanan/batal',
+      jalur: '/pemesanan/$referensi/batal',
+      isiJson: isiPermintaan,
       perluAuth: true,
     );
     return bersihkanTeks(respon['pesan']).isNotEmpty

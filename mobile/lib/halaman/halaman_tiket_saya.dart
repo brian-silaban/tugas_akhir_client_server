@@ -30,6 +30,7 @@ class HalamanTiketSaya extends StatefulWidget {
 
 class _HalamanTiketSayaState extends State<HalamanTiketSaya> {
   bool _sedangMemuat = false;
+  int? _idSedangBatalkan;
   String? _pesanError;
   List<ReservasiModel> _daftarTiket = const [];
 
@@ -93,6 +94,10 @@ class _HalamanTiketSayaState extends State<HalamanTiketSaya> {
   }
 
   Future<void> _konfirmasiBatalkan(ReservasiModel tiket) async {
+    if (_idSedangBatalkan != null) {
+      return;
+    }
+
     final setuju = await showDialog<bool>(
       context: context,
       builder: (konteksDialog) {
@@ -107,6 +112,9 @@ class _HalamanTiketSayaState extends State<HalamanTiketSaya> {
               child: const Text('Tidak'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: WarnaJejakSumut.kadaluarsaTeks,
+              ),
               onPressed: () => Navigator.of(konteksDialog).pop(true),
               child: const Text('Ya, Batalkan'),
             ),
@@ -115,13 +123,26 @@ class _HalamanTiketSayaState extends State<HalamanTiketSaya> {
       },
     );
 
-    if (setuju != true) {
+    if (setuju != true || !mounted) {
       return;
     }
 
+    setState(() {
+      _idSedangBatalkan = tiket.id;
+    });
+
     try {
-      final pesan = await widget.layananBackend.batalkanPemesanan(tiket.id);
+      final pesan = await widget.layananBackend.batalkanPemesanan(
+        tiket.id,
+        kodePemesanan: tiket.kodePemesanan,
+      );
       if (mounted) {
+        // Hapus langsung dari tampilan agar daftar segera sinkron sambil memuat ulang dari server
+        setState(() {
+          _daftarTiket = _daftarTiket
+              .where((item) => item.id != tiket.id)
+              .toList();
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(pesan), behavior: SnackBarBehavior.floating),
         );
@@ -132,6 +153,21 @@ class _HalamanTiketSayaState extends State<HalamanTiketSaya> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(err.pesan), behavior: SnackBarBehavior.floating),
         );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Gagal membatalkan tiket. Periksa koneksi lalu coba lagi.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _idSedangBatalkan = null;
+        });
       }
     }
   }
@@ -292,41 +328,70 @@ class _HalamanTiketSayaState extends State<HalamanTiketSaya> {
                                         warna: WarnaJejakSumut.teksSekunder,
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
+                                    const SizedBox(height: 10),
                                     Row(
                                       children: [
-                                        Text(
-                                          formatRupiah(tiket.totalHarga),
-                                          style: gayaAngkaTabular(
-                                            ukuran: 15,
-                                            warna:
-                                                WarnaJejakSumut.aksenTerakota,
-                                          ),
-                                        ),
-                                        const Spacer(),
-                                        if (status.apakahAktif)
-                                          TextButton(
-                                            onPressed: () =>
-                                                _konfirmasiBatalkan(tiket),
-                                            child: const Text(
-                                              'Batalkan',
-                                              style: TextStyle(
-                                                color: WarnaJejakSumut
-                                                    .kadaluarsaTeks,
-                                              ),
+                                        Expanded(
+                                          child: Text(
+                                            formatRupiah(tiket.totalHarga),
+                                            style: gayaAngkaTabular(
+                                              ukuran: 15,
+                                              warna:
+                                                  WarnaJejakSumut.aksenTerakota,
                                             ),
                                           ),
-                                        const SizedBox(width: 6),
+                                        ),
                                         const Text(
-                                          'Lihat E-Pass →',
+                                          'Lihat E-Pass',
                                           style: TextStyle(
                                             fontWeight: FontWeight.w700,
                                             fontSize: 13,
                                             color: WarnaJejakSumut.primerTeal,
                                           ),
                                         ),
+                                        const SizedBox(width: 2),
+                                        const Icon(
+                                          Icons.arrow_forward_rounded,
+                                          size: 15,
+                                          color: WarnaJejakSumut.primerTeal,
+                                        ),
                                       ],
                                     ),
+                                    if (status.apakahAktif) ...[
+                                      const SizedBox(height: 8),
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: OutlinedButton.icon(
+                                          onPressed: _idSedangBatalkan != null
+                                              ? null
+                                              : () =>
+                                                    _konfirmasiBatalkan(tiket),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: WarnaJejakSumut
+                                                .kadaluarsaTeks,
+                                            side: const BorderSide(
+                                              color: WarnaJejakSumut
+                                                  .kadaluarsaTeks,
+                                            ),
+                                            minimumSize: const Size(44, 44),
+                                          ),
+                                          icon: _idSedangBatalkan == tiket.id
+                                              ? const SizedBox(
+                                                  width: 15,
+                                                  height: 15,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                  ),
+                                                )
+                                              : const Icon(
+                                                  Icons.cancel_outlined,
+                                                  size: 17,
+                                                ),
+                                          label: const Text('Batalkan Tiket'),
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),

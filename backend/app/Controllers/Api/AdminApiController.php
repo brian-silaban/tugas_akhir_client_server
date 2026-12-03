@@ -53,7 +53,8 @@ class AdminApiController extends BasisAdminApiController
                 'id, kode_pemesanan, id_pengguna, nama_pemesan, email_pemesan, '
                 . 'id_destinasi, nama_destinasi, kota_destinasi, nama_kabupaten_kota, '
                 . 'tanggal_kunjungan, jumlah_pengunjung, status, dibuat_pada'
-            );
+            )
+            ->where('status !=', 'dibatalkan');
 
         if ($status === PemesananModel::STATUS_AKTIF) {
             $kueri->where('tanggal_kunjungan >=', $hariIniWib);
@@ -124,11 +125,12 @@ class AdminApiController extends BasisAdminApiController
     {
         $hariIniWib = PemesananModel::tanggalHariIniWib();
         $baris      = $this->koneksiAdmin()->query(
-            'SELECT
+            "SELECT
                 COUNT(*) AS total,
                 COALESCE(SUM(CASE WHEN tanggal_kunjungan >= ? THEN 1 ELSE 0 END), 0) AS aktif,
                 COALESCE(SUM(CASE WHEN tanggal_kunjungan < ? THEN 1 ELSE 0 END), 0) AS kadaluarsa
-             FROM v_ringkasan_pemesanan',
+             FROM v_ringkasan_pemesanan
+             WHERE status <> 'dibatalkan'",
             [$hariIniWib, $hariIniWib]
         )->getRowArray();
 

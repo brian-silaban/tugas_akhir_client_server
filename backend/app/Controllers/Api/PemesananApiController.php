@@ -16,7 +16,7 @@ use Throwable;
  * API Controller modul Pemesanan Tiket Wisata JejakSumut.
  * Seluruh operasi baca memakai SQL View v_ringkasan_pemesanan, operasi tulis memakai
  * transaksi ACID + Stored Function fn_buat_kode_pemesanan, dan pembatalan memakai
- * Stored Procedure sp_verifikasi_pemesanan (row lock FOR UPDATE).
+ * Stored Procedure sp_batalkan_pemesanan_member (row lock FOR UPDATE).
  *
  * Anggota 4 — Transaksi Pemesanan Tiket & E-Ticket
  */
@@ -242,7 +242,7 @@ class PemesananApiController extends ResourceController
 
     // =========================================================================
     // PATCH /api/v1/pemesanan/{kode_atau_id}/batal
-    // Membatalkan tiket lewat Stored Procedure sp_verifikasi_pemesanan.
+    // Membatalkan tiket aktif milik Member lewat Stored Procedure sp_batalkan_pemesanan_member.
     // =========================================================================
     public function batalkan($kodeAtauId = null): ResponseInterface
     {
@@ -267,12 +267,18 @@ class PemesananApiController extends ResourceController
             return $tolakAkses;
         }
 
-        // Jika klien mengirim id_pengguna, pastikan tiket memang milik pengguna tersebut
-        $inputJson = $this->request->getJSON(true);
-        if (! empty($inputJson)) {
-            $inputData = $inputJson;
-        } else {
-            $inputData = $this->request->getRawInput();
+        // Baca body JSON opsional dengan aman (permintaan PATCH boleh dikirim tanpa body)
+        $inputData = [];
+        $isiMentah = trim((string) $this->request->getBody());
+        if ($isiMentah !== '') {
+            try {
+                $inputJson = $this->request->getJSON(true);
+                if (is_array($inputJson)) {
+                    $inputData = $inputJson;
+                }
+            } catch (Throwable $kesalahanJson) {
+                $inputData = $this->request->getRawInput();
+            }
         }
 
         $idPengirim = (int) ($inputData['id_pengguna'] ?? 0);
@@ -292,7 +298,7 @@ class PemesananApiController extends ResourceController
         }
 
         try {
-            // Stored Procedure mengunci baris (FOR UPDATE) dan menghapus reservasi aktif milik member.
+            // Stored Procedure mengunci baris (FOR UPDATE) dan membatalkan reservasi aktif milik member.
             $tiketTerhapus = $pemesananModel->batalkanPemesananMemberDenganProsedur(
                 (int) $tiket['id'],
                 (int) $tiket['id_pengguna']
@@ -308,6 +314,13 @@ class PemesananApiController extends ResourceController
             return $this->kirimGagal(
                 'Gagal membatalkan reservasi pada server. Silakan coba lagi.',
                 ResponseInterface::HTTP_INTERNAL_SERVER_ERROR
+            );
+        }
+
+        if ($tiketTerhapus === null) {
+            return $this->kirimGagal(
+                'Tiket tidak ditemukan atau sudah dibatalkan sebelumnya.',
+                ResponseInterface::HTTP_NOT_FOUND
             );
         }
 

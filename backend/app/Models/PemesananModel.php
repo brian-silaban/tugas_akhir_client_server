@@ -165,33 +165,55 @@ class PemesananModel extends Model
                 throw new DomainException('Reservasi sudah kadaluarsa karena melewati tanggal kunjungan dan tidak dapat dibatalkan.');
             }
 
-            $prosedurTersedia = $this->db->query(
-                "SELECT 1 FROM pg_proc WHERE proname = 'sp_batalkan_pemesanan_member' LIMIT 1"
-            )->getRowArray();
+            // 1. Jalur utama: panggil Stored Procedure sp_batalkan_pemesanan_member jika sudah ada dan boleh dieksekusi
+            $bisaPanggilProsedurBaru = $this->apakahProsedurBisaDieksekusi('sp_batalkan_pemesanan_member');
 
-            if ($prosedurTersedia !== null) {
+            if ($bisaPanggilProsedurBaru) {
                 $berhasil = $this->db->query(
                     'CALL sp_batalkan_pemesanan_member(?, ?)',
                     [$idPemesanan, $idPengguna]
                 );
             } else {
-                // Fallback aman bila server produksi belum menjalankan migrasi 000015
-                log_message('warning', 'Prosedur sp_batalkan_pemesanan_member belum ada; menjalankan pembatalan fallback.');
-                $barisKunci = $this->db->query(
-                    'SELECT id FROM pemesanan WHERE id = ? AND id_pengguna = ? FOR UPDATE',
-                    [$idPemesanan, $idPengguna]
-                )->getRowArray();
+                // 2. Jalur cadangan bila database produksi belum menjalankan migrasi 000015 atau belum grant EXECUTE
+                $hakTabel  = $this->ambilHakAksesTabelPemesanan();
+                $bisaHapus = $hakTabel['bisa_hapus'];
+                $bisaUbah  = $hakTabel['bisa_ubah'];
 
-                if ($barisKunci === null) {
-                    throw new DomainException('Data reservasi tidak ditemukan atau bukan milik akun Anda.');
-                }
+                if ($bisaHapus) {
+                    log_message('warning', 'Prosedur sp_batalkan_pemesanan_member belum siap; menjalankan DELETE cadangan.');
 
-                $berhasil = $this->db->query(
-                    'DELETE FROM pemesanan WHERE id = ? AND id_pengguna = ?',
-                    [$idPemesanan, $idPengguna]
-                );
-                if (! $berhasil) {
-                    throw new RuntimeException('Prosedur pembatalan belum tersedia di database. Jalankan php spark migrate pada server backend.');
+                    if ($bisaUbah) {
+                        $barisKunci = $this->db->query(
+                            'SELECT id FROM pemesanan WHERE id = ? AND id_pengguna = ? FOR UPDATE',
+                            [$idPemesanan, $idPengguna]
+                        )->getRowArray();
+
+                        if ($barisKunci === null) {
+                            throw new DomainException('Data reservasi tidak ditemukan atau bukan milik akun Anda.');
+                        }
+                    }
+
+                    $berhasil = $this->db->query(
+                        'DELETE FROM pemesanan WHERE id = ? AND id_pengguna = ?',
+                        [$idPemesanan, $idPengguna]
+                    );
+                } elseif ($this->apakahProsedurBisaDieksekusi('sp_verifikasi_pemesanan')) {
+                    // Role jejaksumut_app_publik sebelum migrasi 000015 tidak memiliki hak DELETE, hanya EXECUTE sp_verifikasi_pemesanan
+                    log_message('warning', 'Database belum menjalankan migrasi 000015; membatalkan lewat sp_verifikasi_pemesanan.');
+                    $berhasil = $this->db->query(
+                        "CALL sp_verifikasi_pemesanan(?, 'dibatalkan')",
+                        [$idPemesanan]
+                    );
+                } elseif ($bisaUbah && $this->apakahStatusDibatalkanDidukungDatabase()) {
+                    log_message('warning', 'Database belum menjalankan migrasi 000015; membatalkan lewat UPDATE status dibatalkan.');
+                    $berhasil = $this->db->query(
+                        "UPDATE pemesanan SET status = 'dibatalkan', diperbarui_pada = CURRENT_TIMESTAMP WHERE id = ? AND id_pengguna = ?",
+                        [$idPemesanan, $idPengguna]
+                    );
+                } else {
+                    throw new RuntimeException(
+                        'Prosedur pembatalan belum tersedia di database. Jalankan php spark migrate pada server backend.'
+                    );
                 }
             }
 
@@ -206,6 +228,20 @@ class PemesananModel extends Model
             return $ringkasan;
         } catch (Throwable $kesalahan) {
             $this->db->transRollback();
+
+            // Petakan pengecualian aturan bisnis dari RAISE EXCEPTION prosedur ke DomainException (HTTP 409)
+            $pesanKesalahan = $kesalahan->getMessage();
+            if (
+                ! ($kesalahan instanceof DomainException)
+                && (
+                    str_contains($pesanKesalahan, 'tidak berhak membatalkan')
+                    || str_contains($pesanKesalahan, 'sudah kadaluarsa')
+                    || str_contains($pesanKesalahan, 'tidak ditemukan')
+                )
+            ) {
+                throw new DomainException($pesanKesalahan, 0, $kesalahan);
+            }
+
             throw $kesalahan;
         }
     }
@@ -218,6 +254,7 @@ class PemesananModel extends Model
     public function ambilRingkasanPemesanan(?int $idPengguna = null, int $batas = 20, int $offset = 0): array
     {
         $builder = $this->db->table('v_ringkasan_pemesanan')
+            ->where('status !=', 'dibatalkan')
             ->orderBy('id', 'DESC')
             ->limit($batas, $offset);
 
@@ -244,6 +281,7 @@ class PemesananModel extends Model
     {
         $baris = $this->db->table('v_ringkasan_pemesanan')
             ->where('id', $idPemesanan)
+            ->where('status !=', 'dibatalkan')
             ->get()
             ->getRowArray();
 
@@ -263,6 +301,7 @@ class PemesananModel extends Model
     {
         $baris = $this->db->table('v_ringkasan_pemesanan')
             ->where('kode_pemesanan', $kodePemesanan)
+            ->where('status !=', 'dibatalkan')
             ->get()
             ->getRowArray();
 
@@ -353,6 +392,7 @@ class PemesananModel extends Model
 
         return (int) $this->db->table('pemesanan')
             ->where('id_pengguna', $idPengguna)
+            ->where('status !=', 'dibatalkan')
             ->where('tanggal_kunjungan >=', $tanggalHariWib)
             ->where('dibuat_pada >=', $awalHariSistem)
             ->where('dibuat_pada <', $awalBesokSistem)
@@ -408,5 +448,97 @@ class PemesananModel extends Model
         }
 
         return self::STATUS_AKTIF;
+    }
+
+    /**
+     * Memeriksa apakah suatu Stored Procedure tersedia di schema public dan dapat dieksekusi oleh role aktif.
+     */
+    private function apakahProsedurBisaDieksekusi(string $namaProsedur): bool
+    {
+        try {
+            $baris = $this->db->query(
+                "SELECT 1
+                 FROM pg_proc p
+                 JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'public'
+                   AND p.proname = ?
+                   AND has_function_privilege(p.oid, 'EXECUTE')
+                 LIMIT 1",
+                [$namaProsedur]
+            )->getRowArray();
+
+            return $baris !== null;
+        } catch (Throwable $kesalahan) {
+            log_message('warning', 'Gagal memeriksa hak EXECUTE prosedur {nama}: {err}', [
+                'nama' => $namaProsedur,
+                'err'  => $kesalahan->getMessage(),
+            ]);
+
+            return false;
+        }
+    }
+
+    /**
+     * Memeriksa hak akses DELETE dan UPDATE role database aktif pada tabel pemesanan.
+     *
+     * @return array{bisa_hapus: bool, bisa_ubah: bool}
+     */
+    private function ambilHakAksesTabelPemesanan(): array
+    {
+        try {
+            $baris = $this->db->query(
+                "SELECT
+                    has_table_privilege('public.pemesanan', 'DELETE') AS bisa_hapus,
+                    has_table_privilege('public.pemesanan', 'UPDATE') AS bisa_ubah"
+            )->getRowArray();
+
+            return [
+                'bisa_hapus' => $this->ubahKeBooleanPg($baris['bisa_hapus'] ?? false),
+                'bisa_ubah'  => $this->ubahKeBooleanPg($baris['bisa_ubah'] ?? false),
+            ];
+        } catch (Throwable $kesalahan) {
+            log_message('warning', 'Gagal memeriksa hak akses tabel pemesanan: ' . $kesalahan->getMessage());
+
+            return [
+                'bisa_hapus' => false,
+                'bisa_ubah'  => false,
+            ];
+        }
+    }
+
+    /**
+     * Memeriksa apakah constraint status tabel pemesanan masih mendukung nilai 'dibatalkan' (pra-migrasi 000015).
+     */
+    private function apakahStatusDibatalkanDidukungDatabase(): bool
+    {
+        try {
+            $barisConstraint = $this->db->query(
+                "SELECT pg_get_constraintdef(oid) AS definisi
+                 FROM pg_constraint
+                 WHERE conrelid = 'pemesanan'::regclass
+                   AND conname = 'chk_pemesanan_status'
+                 LIMIT 1"
+            )->getRowArray();
+
+            $definisi = (string) ($barisConstraint['definisi'] ?? '');
+
+            return $definisi === '' || str_contains($definisi, "'dibatalkan'");
+        } catch (Throwable $kesalahan) {
+            return false;
+        }
+    }
+
+    /**
+     * Mengonversi nilai boolean PostgreSQL ('t'/'f'/true/1) ke boolean PHP secara aman.
+     */
+    private function ubahKeBooleanPg(mixed $nilai): bool
+    {
+        if (is_bool($nilai)) {
+            return $nilai;
+        }
+
+        $teks = strtolower(trim((string) $nilai));
+
+        return in_array($teks, ['t', 'true', '1', 'yes', 'y'], true);
     }
 }

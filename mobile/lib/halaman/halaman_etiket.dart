@@ -69,7 +69,7 @@ class _HalamanEtiketState extends State<HalamanEtiket> {
 
   Future<void> _batalkanTiket() async {
     final tiket = _tiket;
-    if (tiket == null || !tiket.apakahAktif) {
+    if (_sedangBatalkan || tiket == null || !tiket.apakahAktif) {
       return;
     }
 
@@ -87,6 +87,9 @@ class _HalamanEtiketState extends State<HalamanEtiket> {
               child: const Text('Kembali'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: WarnaJejakSumut.kadaluarsaTeks,
+              ),
               onPressed: () => Navigator.of(konteksDialog).pop(true),
               child: const Text('Ya, Batalkan'),
             ),
@@ -95,7 +98,7 @@ class _HalamanEtiketState extends State<HalamanEtiket> {
       },
     );
 
-    if (konfirmasi != true) {
+    if (konfirmasi != true || !mounted) {
       return;
     }
 
@@ -103,8 +106,16 @@ class _HalamanEtiketState extends State<HalamanEtiket> {
       _sedangBatalkan = true;
     });
 
+    var berhasilBatalkan = false;
     try {
-      final pesan = await widget.layananBackend.batalkanPemesanan(tiket.id);
+      final kodeCadangan = tiket.kodePemesanan.isNotEmpty
+          ? tiket.kodePemesanan
+          : widget.kodeAtauId;
+      final pesan = await widget.layananBackend.batalkanPemesanan(
+        tiket.id,
+        kodePemesanan: kodeCadangan,
+      );
+      berhasilBatalkan = true;
       if (!mounted) {
         return;
       }
@@ -118,8 +129,17 @@ class _HalamanEtiketState extends State<HalamanEtiket> {
           SnackBar(content: Text(err.pesan), behavior: SnackBarBehavior.floating),
         );
       }
-    } finally {
+    } catch (_) {
       if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Gagal membatalkan tiket. Periksa koneksi lalu coba lagi.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (!berhasilBatalkan && mounted) {
         setState(() {
           _sedangBatalkan = false;
         });
