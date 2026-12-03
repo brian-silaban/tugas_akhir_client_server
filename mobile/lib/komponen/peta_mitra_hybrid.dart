@@ -13,11 +13,10 @@ import '../inti/tema_jejaksumut.dart';
 import '../layanan/layanan_api_mitra.dart';
 import '../model/destinasi_model.dart';
 import '../model/mitra_model.dart';
-import 'gambar_destinasi.dart';
 
 /// Peta interaktif layanan mitra tanpa batasan zoom, lengkap dengan clustering,
 /// radius layanan ala Google Maps, checkbox daftar mitra, rute OSRM multi-moda,
-/// kartu preview informatif, dan simulasi cek tarif transportasi.
+/// dan simulasi cek tarif transportasi.
 class PetaMitraHybrid extends StatefulWidget {
   final DestinasiModel destinasi;
   final LayananApiMitra layananApiMitra;
@@ -404,9 +403,8 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
     _hitungMitraDalamRadius(centangSemuaDefault: true, sesuaikanPeta: true);
   }
 
-  void _fokusDanBukaKartuMitra(MitraItemModel mitra) {
-    // Memastikan hanya pin itu sendiri yang tercentang jika belum dicentang,
-    // TANPA memunculkan mitra lain.
+  void _fokusPinMitra(MitraItemModel mitra) {
+    // Fokuskan kamera ke pin mitra terpilih tanpa membuka modal info detail.
     setState(() {
       _kunciTerpilih = mitra.kunciGabungan;
       _kunciTercentang.add(mitra.kunciGabungan);
@@ -416,8 +414,6 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
       final targetZoom = math.max(_zoomSaatIni, 14.2);
       _kontrolPeta.move(mitra.titik, targetZoom);
     }
-
-    _tampilkanKartuDetailMitra(mitra);
   }
 
   Future<void> _hitungRuteKeMitra(
@@ -1115,7 +1111,7 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
                             width: terpilih ? 44 : 36,
                             height: terpilih ? 44 : 36,
                             child: GestureDetector(
-                              onTap: () => _fokusDanBukaKartuMitra(mitra),
+                              onTap: () => _fokusPinMitra(mitra),
                               child: Container(
                                 decoration: BoxDecoration(
                                   color: warnaPin,
@@ -1545,7 +1541,7 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
                   final warna = _warnaSumber(mitra.sumber);
 
                   return InkWell(
-                    onTap: () => _fokusDanBukaKartuMitra(mitra),
+                    onTap: () => _fokusPinMitra(mitra),
                     onLongPress: () {
                       setState(() {
                         _kunciSorotan = mitra.kunciGabungan;
@@ -1659,292 +1655,6 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
         _filterSumber = kode;
         _terapkanFilterPanel();
       },
-    );
-  }
-
-  void _tampilkanKartuDetailMitra(MitraItemModel mitra) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: WarnaJejakSumut.permukaan,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (konteksSheet) {
-        final durasiEstimasiRute =
-            _mitraTujuanRute?.kunciGabungan == mitra.kunciGabungan &&
-                    _hasilRuteAktif != null &&
-                    _hasilRuteAktif!.daftarRute.isNotEmpty
-                ? _hasilRuteAktif!.daftarRute[_indeksRuteAktif].durasiMenit
-                : null;
-        final nomorWa = normalisasiNomorWhatsApp(mitra.telepon);
-        final fotoMitra = widget.konfigurasiServer.selesaikanUrlFoto(
-          mitra.foto,
-        );
-
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: WarnaJejakSumut.batasHalus,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  if (fotoMitra.isNotEmpty) ...[
-                    GambarDestinasi(
-                      url: fotoMitra,
-                      tinggi: 155,
-                      lebar: double.infinity,
-                      radiusSudut: BorderRadius.circular(14),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _warnaSumber(
-                                  mitra.sumber,
-                                ).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                mitra.namaLayanan,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: _warnaSumber(mitra.sumber),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(mitra.nama, style: gayaJudulSerif(ukuran: 20)),
-                          ],
-                        ),
-                      ),
-                      if (mitra.rating > 0)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: WarnaJejakSumut.peringatanLatar,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.star_rounded,
-                                size: 17,
-                                color: WarnaJejakSumut.amberRating,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                mitra.jumlahUlasan > 0
-                                    ? '${mitra.rating.toStringAsFixed(1)} (${mitra.jumlahUlasan})'
-                                    : mitra.rating.toStringAsFixed(1),
-                                style: gayaAngkaTabular(ukuran: 13),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  if (mitra.statusBuka.isNotEmpty ||
-                      mitra.jamOperasional.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (mitra.statusBuka.isNotEmpty)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: mitra.apakahSedangBuka
-                                    ? WarnaJejakSumut.aktifLatar
-                                    : WarnaJejakSumut.kadaluarsaLatar,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Text(
-                                mitra.statusBuka,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: mitra.apakahSedangBuka
-                                      ? WarnaJejakSumut.aktifTeks
-                                      : WarnaJejakSumut.kadaluarsaTeks,
-                                ),
-                              ),
-                            ),
-                          if (mitra.jamOperasional.isNotEmpty)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.access_time_rounded,
-                                  size: 15,
-                                  color: WarnaJejakSumut.teksMetadata,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  mitra.jamOperasional,
-                                  style: gayaAngkaTabular(
-                                    ukuran: 12.5,
-                                    tebal: FontWeight.w500,
-                                    warna: WarnaJejakSumut.teksSekunder,
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ),
-                  if (mitra.alamat.isNotEmpty)
-                    _barisInfoMitra(
-                      Icons.location_on_outlined,
-                      mitra.alamat,
-                    ),
-                  if (mitra.jarakKm != null)
-                    _barisInfoMitra(
-                      Icons.straighten_rounded,
-                      durasiEstimasiRute != null
-                          ? '${mitra.jarakKm} km dari pusat · ± $durasiEstimasiRute menit'
-                          : '${mitra.jarakKm} km dari pusat radius',
-                    ),
-                  if (mitra.harga.isNotEmpty)
-                    _barisInfoMitra(
-                      Icons.payments_outlined,
-                      mitra.harga,
-                    ),
-                  if (mitra.catatan.isNotEmpty)
-                    _barisInfoMitra(
-                      Icons.info_outline_rounded,
-                      mitra.catatan,
-                    ),
-                  if (mitra.daftarLayanan.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: mitra.daftarLayanan
-                          .map(
-                            (layanan) => Chip(
-                              label: Text(
-                                layanan,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              backgroundColor: WarnaJejakSumut.latarUtama,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          )
-                          .toList(),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () {
-                            Navigator.of(konteksSheet).pop();
-                            _hitungRuteKeMitra(mitra);
-                          },
-                          icon: const Icon(Icons.directions_rounded, size: 18),
-                          label: const Text('Tampilkan Rute'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _bukaGoogleMaps(mitra),
-                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                          label: const Text('Google Maps'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (mitra.telepon.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => _luncurkanTautanEksternal(
-                              Uri.parse('tel:${mitra.telepon}'),
-                            ),
-                            icon: const Icon(Icons.phone_outlined, size: 18),
-                            label: Text('Telepon (${mitra.telepon})'),
-                          ),
-                        ),
-                        if (nomorWa.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          OutlinedButton.icon(
-                            onPressed: () => _luncurkanTautanEksternal(
-                              Uri.parse('https://wa.me/$nomorWa'),
-                            ),
-                            icon: const Icon(Icons.chat_outlined, size: 18),
-                            label: const Text('WhatsApp'),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _barisInfoMitra(IconData ikon, String teks) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(ikon, size: 16, color: WarnaJejakSumut.primerTeal),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              teks,
-              style: const TextStyle(
-                fontSize: 13,
-                color: WarnaJejakSumut.teksSekunder,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
