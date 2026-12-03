@@ -589,11 +589,11 @@ class JejakSumutSeeder extends Seeder
     private function ambilFotoCadanganKategori(string $namaKategori): string
     {
         $petaFoto = [
-            'Wisata Alam'             => 'https://upload.wikimedia.org/wikipedia/commons/c/c4/Lake_Toba_and_the_surrounding_hills.jpg',
+            'Wisata Alam'             => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/Lake_Toba_and_the_surrounding_hills.jpg/1280px-Lake_Toba_and_the_surrounding_hills.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
             'Wisata Bahari & Pantai'  => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Ndulu_pantai_sorake.jpg/1280px-Ndulu_pantai_sorake.jpg',
             'Wisata Budaya & Sejarah' => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/Maimun_Palace_Medan_Indonesia.jpg/1280px-Maimun_Palace_Medan_Indonesia.jpg',
-            'Wisata Religi'           => 'https://upload.wikimedia.org/wikipedia/commons/7/71/TamanLumbini20110607.jpg',
-            'Wisata Buatan & Edukasi' => 'https://upload.wikimedia.org/wikipedia/commons/6/6f/Taman_Budaya_Medan.jpg',
+            'Wisata Religi'           => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/TamanLumbini20110607.jpg/1280px-TamanLumbini20110607.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+            'Wisata Buatan & Edukasi' => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Taman_Budaya_Medan.jpg/1280px-Taman_Budaya_Medan.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
             'Desa Wisata'             => 'https://upload.wikimedia.org/wikipedia/commons/a/a3/Bakkara_Village%2C_North_Sumatra%2C_Indonesia.jpg',
         ];
 

@@ -46,7 +46,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&icon_names=add,arrow_back,arrow_forward,call,cancel,check,check_circle,chevron_left,chevron_right,close,cloud_off,confirmation_number,content_copy,delete,deselect,directions,directions_bus,directions_car,directions_walk,domain,eco,edit,error,event_available,event_busy,explore,favorite,group,hiking,hotel,hub,info,landscape,location_city,location_on,lock_reset,login,logout,menu,my_location,near_me,north_east,open_in_new,open_with,person,person_add,pin_drop,place,print,radar,rate_review,refresh,restaurant,route,save,schedule,search,search_off,south,space_dashboard,star,task_alt,travel_explore,two_wheeler,verified,visibility,visibility_off,warning&display=swap" rel="stylesheet">
 </head>
 
 <body class="bg-surface font-sans text-on-surface antialiased">
