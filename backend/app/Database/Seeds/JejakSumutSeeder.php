@@ -25,12 +25,25 @@ class JejakSumutSeeder extends Seeder
 
         $waktuSekarang = date('Y-m-d H:i:s');
 
+        // Pengisian akun member awal menggunakan koneksi default (jejaksumut_app_publik)
         $this->isiPenggunaAwal($waktuSekarang);
-        $this->isiKabupatenKota($dataset['kabupaten_kota']);
-        $petaKategori = $this->isiKategoriWisata($waktuSekarang);
-        $petaFasilitas = $this->isiMasterFasilitas($dataset['objek_wisata']);
-        $this->isiDestinasiDanRelasi($dataset['objek_wisata'], $petaKategori, $petaFasilitas, $waktuSekarang);
-        $this->sinkronkanSequencePostgres();
+
+        // Gunakan grup koneksi 'admin' jika tersedia untuk menyinkronkan data master destinasi
+        $konfigurasiDb = config('Database');
+        $koneksiAwal   = $this->db;
+        if (! empty($konfigurasiDb->admin)) {
+            $this->db = \Config\Database::connect('admin');
+        }
+
+        try {
+            $this->isiKabupatenKota($dataset['kabupaten_kota']);
+            $petaKategori = $this->isiKategoriWisata($waktuSekarang);
+            $petaFasilitas = $this->isiMasterFasilitas($dataset['objek_wisata']);
+            $this->isiDestinasiDanRelasi($dataset['objek_wisata'], $petaKategori, $petaFasilitas, $waktuSekarang);
+            $this->sinkronkanSequencePostgres();
+        } finally {
+            $this->db = $koneksiAwal;
+        }
     }
 
     /**
@@ -240,7 +253,7 @@ class JejakSumutSeeder extends Seeder
     }
 
     /**
-     * Menyinkronkan 615 objek wisata Sumatera Utara beserta tabel pivot destinasi_fasilitas secara penuh.
+     * Menyinkronkan seluruh objek wisata Sumatera Utara aktif beserta tabel pivot destinasi_fasilitas secara penuh.
      *
      * @param array<string, int> $petaKategori
      * @param array<string, int> $petaFasilitas
@@ -293,7 +306,7 @@ class JejakSumutSeeder extends Seeder
                 $klasifikasiStatus = $this->nilaiAtauNull($objek['klasifikasi_status'] ?? null);
                 $fasilitasAktif    = $this->saringFasilitasAktif($objek['fasilitas'] ?? []);
 
-                // Pastikan slug unik di antara seluruh 615 destinasi aktif
+                // Pastikan slug unik di antara seluruh destinasi aktif
                 $slugDasar = $this->buatSlug($nama);
                 $slug      = $slugDasar;
                 if (isset($slugTerpakai[$slug])) {
@@ -466,6 +479,15 @@ class JejakSumutSeeder extends Seeder
         ];
 
         foreach ($daftarTabel as $namaTabel) {
+            // Lewati tabel yang sequence-nya tidak boleh diubah oleh role least-privilege saat ini
+            $barisIzin = $this->db->query(
+                "SELECT has_sequence_privilege(pg_get_serial_sequence('{$namaTabel}', 'id'), 'UPDATE') AS boleh_ubah"
+            )->getRowArray();
+
+            if (empty($barisIzin['boleh_ubah']) || $barisIzin['boleh_ubah'] === 'f') {
+                continue;
+            }
+
             $this->db->query(
                 "SELECT setval(
                     pg_get_serial_sequence('{$namaTabel}', 'id'),

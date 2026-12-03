@@ -107,9 +107,10 @@ class AdminApiController extends BasisAdminApiController
 
     public function daftarUlasan(): ResponseInterface
     {
-        $jumlah = $this->koneksiAdmin()->table('ulasan')->countAllResults();
-        $paginasi = $this->buatPaginasi($jumlah);
-        $daftar = $this->kueriUlasan()->limit(25, ($paginasi['halaman'] - 1) * 25)->get()->getResultArray();
+        $batas    = 10;
+        $jumlah   = $this->koneksiAdmin()->table('ulasan')->countAllResults();
+        $paginasi = $this->buatPaginasi($jumlah, $batas);
+        $daftar   = $this->kueriUlasan()->limit($batas, ($paginasi['halaman'] - 1) * $batas)->get()->getResultArray();
 
         return $this->berhasil(['daftar' => $daftar, 'paginasi' => $paginasi]);
     }

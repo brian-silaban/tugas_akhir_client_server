@@ -195,9 +195,27 @@ class DestinasiApiController extends ResourceController
         $galeriModel    = new GaleriDestinasiModel();
         $ulasanModel    = new UlasanModel();
 
+        // Hitung parameter paginasi ulasan (default 4 ulasan per tampilan)
+        $halamanUlasanInput = $this->request->getGet('halaman_ulasan');
+        $batasUlasanInput   = $this->request->getGet('batas_ulasan');
+
+        $halamanUlasan = is_numeric($halamanUlasanInput) ? max(1, (int) $halamanUlasanInput) : 1;
+        $batasUlasan   = is_numeric($batasUlasanInput) ? (int) $batasUlasanInput : 4;
+        if ($batasUlasan < 1) {
+            $batasUlasan = 4;
+        }
+        if ($batasUlasan > 50) {
+            $batasUlasan = 50;
+        }
+
+        $totalUlasan        = (int) ($destinasi['jumlah_ulasan'] ?? 0);
+        $totalHalamanUlasan = $totalUlasan > 0 ? (int) ceil($totalUlasan / $batasUlasan) : 1;
+        $halamanUlasan      = min($halamanUlasan, $totalHalamanUlasan);
+        $offsetUlasan       = ($halamanUlasan - 1) * $batasUlasan;
+
         $fasilitasRelasi = $fasilitasModel->ambilBerdasarkanDestinasi($idDestinasi);
         $galeri          = $galeriModel->ambilBerdasarkanDestinasi($idDestinasi);
-        $ulasanTerbaru   = $ulasanModel->ambilDaftarUlasanDestinasi($idDestinasi, 20, 0);
+        $ulasanTerbaru   = $ulasanModel->ambilDaftarUlasanDestinasi($idDestinasi, $batasUlasan, $offsetUlasan);
 
         $dataDetail = $this->formatItemDestinasi($destinasi);
         $dataDetail['klasifikasi_status'] = $destinasi['klasifikasi_status'] ?? null;
@@ -213,6 +231,12 @@ class DestinasiApiController extends ResourceController
         $dataDetail['fasilitas_relasi']   = $fasilitasRelasi;
         $dataDetail['galeri']             = $galeri;
         $dataDetail['ulasan_terbaru']     = $ulasanTerbaru;
+        $dataDetail['paginasi_ulasan']    = [
+            'halaman_sekarang'  => $halamanUlasan,
+            'batas_per_halaman' => $batasUlasan,
+            'total_data'        => $totalUlasan,
+            'total_halaman'     => $totalHalamanUlasan,
+        ];
 
         return $this->respond([
             'status'   => 'berhasil',

@@ -55,8 +55,9 @@ class DestinasiController extends BaseController
      */
     public function detail(string $slug): string
     {
-        $layananApi  = new LayananApiBackend();
-        $hasilDetail = $layananApi->ambilDetailDestinasi($slug);
+        $halamanUlasan = max(1, (int) ($this->request->getGet('halaman_ulasan') ?? 1));
+        $layananApi    = new LayananApiBackend();
+        $hasilDetail   = $layananApi->ambilDetailDestinasi($slug, $halamanUlasan, 4);
 
         if (! $hasilDetail['terhubung']) {
             return view('pages/destinasi/detail', [
@@ -94,6 +95,7 @@ class DestinasiController extends BaseController
             'pesanErrorApi'    => null,
             'destinasi'        => $destinasi,
             'sudahDifavorit'   => $sudahDifavorit,
+            'halamanUlasan'    => $halamanUlasan,
         ]);
     }
 }

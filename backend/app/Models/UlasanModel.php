@@ -107,7 +107,27 @@ class UlasanModel extends Model
         )
             ->join('pengguna', 'pengguna.id = ulasan.id_pengguna')
             ->where('ulasan.id_destinasi', $idDestinasi)
+            ->orderBy('ulasan.dibuat_pada', 'DESC')
             ->orderBy('ulasan.id', 'DESC')
             ->findAll($batas, $offset);
+    }
+
+    /**
+     * Menghitung total ulasan dan rata-rata rating sebenarnya dari seluruh ulasan destinasi.
+     *
+     * @return array{jumlah_ulasan: int, rata_rating: float}
+     */
+    public function ambilRingkasanRatingDestinasi(int $idDestinasi): array
+    {
+        $baris = $this->db->table('ulasan')
+            ->select('COUNT(*) AS jumlah_ulasan, COALESCE(ROUND(AVG(rating)::NUMERIC, 2), 0) AS rata_rating', false)
+            ->where('id_destinasi', $idDestinasi)
+            ->get()
+            ->getRowArray();
+
+        return [
+            'jumlah_ulasan' => (int) ($baris['jumlah_ulasan'] ?? 0),
+            'rata_rating'   => (float) ($baris['rata_rating'] ?? 0),
+        ];
     }
 }

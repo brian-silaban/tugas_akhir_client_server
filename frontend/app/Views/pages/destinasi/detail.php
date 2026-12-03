@@ -266,6 +266,7 @@ $versiJsHybrid     = $ambilVersiAset('js/peta-mitra-hybrid.js');
                         'ulasan_awal'        => $destinasi['ulasan_terbaru'] ?? null,
                         'rata_rating_awal'   => $destinasi['rata_rating'] ?? 0,
                         'jumlah_ulasan_awal' => $destinasi['jumlah_ulasan'] ?? 0,
+                        'paginasi_ulasan'    => $destinasi['paginasi_ulasan'] ?? null,
                     ]) ?>
                 <?php endif; ?>
 

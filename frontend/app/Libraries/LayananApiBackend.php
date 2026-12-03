@@ -179,9 +179,14 @@ class LayananApiBackend
      *
      * @return array<string, mixed>
      */
-    public function ambilDetailDestinasi(string $slugAtauId): array
+    public function ambilDetailDestinasi(string $slugAtauId, int $halamanUlasan = 1, int $batasUlasan = 4): array
     {
-        $hasil = $this->kirimGet('/destinasi/' . rawurlencode($slugAtauId));
+        $parameter = [
+            'halaman_ulasan' => max(1, $halamanUlasan),
+            'batas_ulasan'   => max(1, $batasUlasan),
+        ];
+
+        $hasil = $this->kirimGet('/destinasi/' . rawurlencode($slugAtauId), $parameter);
 
         $dataDestinasi = is_array($hasil['isi']['data'] ?? null) ? $hasil['isi']['data'] : null;
 
@@ -395,9 +400,13 @@ class LayananApiBackend
      *
      * @return array<string, mixed>
      */
-    public function ambilDaftarUlasan(int $idDestinasi): array
+    public function ambilDaftarUlasan(int $idDestinasi, int $halaman = 1, int $batas = 4): array
     {
-        return $this->kirimGet('/ulasan', ['id_destinasi' => $idDestinasi]);
+        return $this->kirimGet('/ulasan', [
+            'id_destinasi' => $idDestinasi,
+            'halaman'      => max(1, $halaman),
+            'batas'        => max(1, $batas),
+        ]);
     }
 
     /**

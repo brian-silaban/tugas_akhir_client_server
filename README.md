@@ -8,7 +8,7 @@ Dosen Penguji: **Donny Sanjaya, M.Kom.**
 
 ## 1. Gambaran Umum & Pembagian Modul Kelompok
 
-**JejakSumut** adalah sistem berbasis arsitektur **Client-Server terpisah** untuk eksplorasi destinasi wisata di Provinsi Sumatera Utara (615+ objek wisata berkoordinat GPS di 33 kabupaten/kota), pemesanan E-Ticket elektronik, ulasan wisatawan, pengelolaan destinasi oleh administrator, serta integrasi lintas-layanan melalui REST API dengan 4 kelompok mitra (Transportasi, Kuliner, Penginapan, dan Tur Guide).
+**JejakSumut** adalah sistem berbasis arsitektur **Client-Server terpisah** untuk eksplorasi destinasi wisata di Provinsi Sumatera Utara (336 objek wisata berkoordinat GPS di 31 dari 33 kabupaten/kota), pemesanan E-Ticket elektronik, ulasan wisatawan, pengelolaan destinasi oleh administrator, serta integrasi lintas-layanan melalui REST API dengan 4 kelompok mitra (Transportasi, Kuliner, Penginapan, dan Tur Guide).
 
 | Modul | Fokus Utama | Direktori / Komponen Kunci |
 | :--- | :--- | :--- |

@@ -35,22 +35,36 @@ class UlasanApiController extends ResourceController
             );
         }
 
-        $ulasanModel  = new UlasanModel();
-        $daftarUlasan = $ulasanModel->ambilDaftarUlasanDestinasi((int) $idDestinasi);
+        $halamanInput = $this->request->getGet('halaman');
+        $batasInput   = $this->request->getGet('batas');
 
-        // Hitung rata-rata rating dari ulasan yang tampil
-        $jumlahUlasan = count($daftarUlasan);
-        $rataRating   = 0;
-        if ($jumlahUlasan > 0) {
-            $totalBintang = array_sum(array_column($daftarUlasan, 'rating'));
-            $rataRating   = round($totalBintang / $jumlahUlasan, 1);
+        $halaman = is_numeric($halamanInput) ? max(1, (int) $halamanInput) : 1;
+        $batas   = is_numeric($batasInput) ? (int) $batasInput : 4;
+        if ($batas < 1) {
+            $batas = 4;
         }
+        if ($batas > 100) {
+            $batas = 100;
+        }
+
+        $ulasanModel  = new UlasanModel();
+        $ringkasan    = $ulasanModel->ambilRingkasanRatingDestinasi((int) $idDestinasi);
+        $totalHalaman = $ringkasan['jumlah_ulasan'] > 0 ? (int) ceil($ringkasan['jumlah_ulasan'] / $batas) : 1;
+        $halaman      = min($halaman, $totalHalaman);
+        $offset       = ($halaman - 1) * $batas;
+        $daftarUlasan = $ulasanModel->ambilDaftarUlasanDestinasi((int) $idDestinasi, $batas, $offset);
 
         return $this->respond([
             'status'        => 'berhasil',
             'pesan'         => 'Daftar ulasan berhasil diambil.',
-            'jumlah_ulasan' => $jumlahUlasan,
-            'rata_rating'   => $rataRating,
+            'jumlah_ulasan' => $ringkasan['jumlah_ulasan'],
+            'rata_rating'   => $ringkasan['rata_rating'],
+            'paginasi'      => [
+                'halaman_sekarang'  => $halaman,
+                'batas_per_halaman' => $batas,
+                'total_data'        => $ringkasan['jumlah_ulasan'],
+                'total_halaman'     => $totalHalaman,
+            ],
             'data'          => $daftarUlasan,
         ], ResponseInterface::HTTP_OK);
     }

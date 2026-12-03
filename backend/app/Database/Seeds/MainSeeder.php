@@ -10,5 +10,6 @@ class MainSeeder extends Seeder
     {
         // Urutan seeding utama JejakSumut berjalan idempotent
         $this->call(JejakSumutSeeder::class);
+        $this->call(UlasanSeeder::class);
     }
 }

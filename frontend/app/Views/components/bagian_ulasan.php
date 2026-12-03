@@ -14,22 +14,58 @@ $daftarUlasan    = [];
 $rataRating      = 0;
 $jumlahUlasan    = 0;
 $terhubungUlasan = true;
+$paginasiUlasan  = [];
 
 if (isset($ulasan_awal) && is_array($ulasan_awal)) {
-    $daftarUlasan = $ulasan_awal;
-    $rataRating   = (float) ($rata_rating_awal ?? 0);
-    $jumlahUlasan = (int) ($jumlah_ulasan_awal ?? count($daftarUlasan));
+    $daftarUlasan   = $ulasan_awal;
+    $rataRating     = (float) ($rata_rating_awal ?? 0);
+    $jumlahUlasan   = (int) ($jumlah_ulasan_awal ?? count($daftarUlasan));
+    $paginasiUlasan = is_array($paginasi_ulasan ?? null) ? $paginasi_ulasan : [];
 } else {
+    $halamanDiminta  = max(1, (int) (service('request')->getGet('halaman_ulasan') ?? 1));
     $layananApi      = new LayananApiBackend();
-    $hasilApi        = $layananApi->ambilDaftarUlasan((int) ($id_destinasi ?? 0));
+    $hasilApi        = $layananApi->ambilDaftarUlasan((int) ($id_destinasi ?? 0), $halamanDiminta, 4);
     $terhubungUlasan = (bool) ($hasilApi['terhubung'] ?? false);
 
     if (! empty($hasilApi['berhasil'])) {
-        $daftarUlasan = is_array($hasilApi['data']) ? $hasilApi['data'] : [];
-        $rataRating   = (float) ($hasilApi['isi']['rata_rating'] ?? 0);
-        $jumlahUlasan = (int) ($hasilApi['isi']['jumlah_ulasan'] ?? 0);
+        $daftarUlasan   = is_array($hasilApi['data']) ? $hasilApi['data'] : [];
+        $rataRating     = (float) ($hasilApi['isi']['rata_rating'] ?? 0);
+        $jumlahUlasan   = (int) ($hasilApi['isi']['jumlah_ulasan'] ?? 0);
+        $paginasiUlasan = is_array($hasilApi['isi']['paginasi'] ?? null) ? $hasilApi['isi']['paginasi'] : [];
     }
 }
+
+// Batasi tampilan maksimal 4 ulasan per halaman secara konsisten
+$batasPerHalaman = (int) ($paginasiUlasan['batas_per_halaman'] ?? 4);
+if ($batasPerHalaman < 1) {
+    $batasPerHalaman = 4;
+}
+
+$totalHalaman = (int) ($paginasiUlasan['total_halaman'] ?? ($jumlahUlasan > 0 ? (int) ceil($jumlahUlasan / $batasPerHalaman) : 1));
+if ($totalHalaman < 1) {
+    $totalHalaman = 1;
+}
+
+$halamanSekarang = (int) ($paginasiUlasan['halaman_sekarang'] ?? 1);
+if ($halamanSekarang < 1) {
+    $halamanSekarang = 1;
+}
+if ($halamanSekarang > $totalHalaman) {
+    $halamanSekarang = $totalHalaman;
+}
+
+if (count($daftarUlasan) > $batasPerHalaman) {
+    $daftarUlasan = array_slice($daftarUlasan, 0, $batasPerHalaman);
+}
+
+$nomorAwal  = (($halamanSekarang - 1) * $batasPerHalaman) + 1;
+$nomorAkhir = min($jumlahUlasan, $nomorAwal + count($daftarUlasan) - 1);
+
+$bangunUrlHalamanUlasan = static function (int $nomorHalaman) use ($slug_destinasi): string {
+    $slugAman = rawurlencode((string) ($slug_destinasi ?? ''));
+
+    return base_url('destinasi/' . $slugAman) . '?halaman_ulasan=' . $nomorHalaman . '#ulasan';
+};
 
 // Form ulasan hanya muncul untuk pengguna yang sudah masuk
 $sudahMasuk = (int) session('id_pengguna') > 0;
@@ -134,6 +170,12 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
     <?php if ($daftarUlasan === []) : ?>
         <p class="text-sm text-stone-600">Belum ada ulasan untuk destinasi ini.</p>
     <?php else : ?>
+        <?php if ($jumlahUlasan > 0) : ?>
+            <p class="mb-3 text-xs text-stone-500 tabular-nums">
+                Menampilkan <?= esc(number_format($nomorAwal, 0, ',', '.')) ?>–<?= esc(number_format($nomorAkhir, 0, ',', '.')) ?> dari <?= esc(number_format($jumlahUlasan, 0, ',', '.')) ?> ulasan
+            </p>
+        <?php endif; ?>
+
         <ul class="divide-y divide-stone-200">
             <?php foreach ($daftarUlasan as $ulasan) : ?>
                 <?php
@@ -169,6 +211,70 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
                 </li>
             <?php endforeach; ?>
         </ul>
+
+        <!-- Navigasi paginasi 4 ulasan per halaman -->
+        <?php if ($totalHalaman > 1) : ?>
+            <?php
+                $halamanAwal  = max(1, $halamanSekarang - 2);
+                $halamanAkhir = min($totalHalaman, $halamanSekarang + 2);
+            ?>
+            <nav class="mt-6 pt-5 border-t border-stone-200 flex flex-wrap items-center justify-between gap-3" aria-label="Paginasi ulasan wisatawan">
+                <p class="text-xs text-stone-500 tabular-nums">
+                    Halaman <?= esc((string) $halamanSekarang) ?> dari <?= esc((string) $totalHalaman) ?>
+                </p>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <?php if ($halamanSekarang > 1) : ?>
+                        <a href="<?= esc($bangunUrlHalamanUlasan($halamanSekarang - 1)) ?>"
+                           class="rounded-lg bg-surface-container px-3 py-1.5 text-sm font-medium text-stone-800 transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
+                            Sebelumnya
+                        </a>
+                    <?php endif; ?>
+
+                    <?php if ($halamanAwal > 1) : ?>
+                        <a href="<?= esc($bangunUrlHalamanUlasan(1)) ?>"
+                           class="rounded-lg bg-surface-container px-3 py-1.5 text-sm font-medium text-stone-800 tabular-nums transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
+                            1
+                        </a>
+                        <?php if ($halamanAwal > 2) : ?>
+                            <span class="px-1.5 text-sm text-stone-400" aria-hidden="true">…</span>
+                        <?php endif; ?>
+                    <?php endif; ?>
+
+                    <?php for ($hal = $halamanAwal; $hal <= $halamanAkhir; $hal++) : ?>
+                        <?php
+                            if ($hal === $halamanSekarang) {
+                                $kelasTombol = 'rounded-lg bg-primary-container px-3 py-1.5 text-sm font-semibold text-white tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container';
+                            } else {
+                                $kelasTombol = 'rounded-lg bg-surface-container px-3 py-1.5 text-sm font-medium text-stone-800 tabular-nums transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container';
+                            }
+                        ?>
+                        <a href="<?= esc($bangunUrlHalamanUlasan($hal)) ?>"
+                           class="<?= $kelasTombol ?>"
+                           <?= $hal === $halamanSekarang ? 'aria-current="page"' : '' ?>>
+                            <?= esc((string) $hal) ?>
+                        </a>
+                    <?php endfor; ?>
+
+                    <?php if ($halamanAkhir < $totalHalaman) : ?>
+                        <?php if ($halamanAkhir < $totalHalaman - 1) : ?>
+                            <span class="px-1.5 text-sm text-stone-400" aria-hidden="true">…</span>
+                        <?php endif; ?>
+                        <a href="<?= esc($bangunUrlHalamanUlasan($totalHalaman)) ?>"
+                           class="rounded-lg bg-surface-container px-3 py-1.5 text-sm font-medium text-stone-800 tabular-nums transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
+                            <?= esc((string) $totalHalaman) ?>
+                        </a>
+                    <?php endif; ?>
+
+                    <?php if ($halamanSekarang < $totalHalaman) : ?>
+                        <a href="<?= esc($bangunUrlHalamanUlasan($halamanSekarang + 1)) ?>"
+                           class="rounded-lg bg-surface-container px-3 py-1.5 text-sm font-medium text-stone-800 transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
+                            Berikutnya
+                        </a>
+                    <?php endif; ?>
+                </div>
+            </nav>
+        <?php endif; ?>
     <?php endif; ?>
 </section>
 
