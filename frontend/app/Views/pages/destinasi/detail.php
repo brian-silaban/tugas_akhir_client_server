@@ -316,7 +316,23 @@ $versiJsHybrid     = $ambilVersiAset('js/peta-mitra-hybrid.js');
                     </div>
 
                     <!-- Form Pemesanan Tiket (Anggota 4: POST /pemesanan/buat) -->
-                    <?php if (! empty($idPenggunaLogin)) : ?>
+                    <?php
+                    // Destinasi dengan tiket gratis tidak memerlukan pemesanan tiket maupun ajakan login pesan tiket
+                    $tiketGratis = ($hargaTiket <= 0);
+                    ?>
+                    <?php if ($tiketGratis) : ?>
+                        <div class="mt-5 space-y-3">
+                            <p class="font-body-sm text-body-sm text-on-surface-variant">
+                                Destinasi ini dapat dikunjungi gratis tanpa perlu pemesanan tiket masuk.
+                            </p>
+                            <a
+                                href="<?= base_url('destinasi') ?>"
+                                class="block w-full text-center py-2.5 px-5 rounded-xl border border-primary text-primary hover:bg-primary-container hover:text-on-primary font-label-md text-label-md transition-colors"
+                            >
+                                Lihat Destinasi Lainnya
+                            </a>
+                        </div>
+                    <?php elseif (! empty($idPenggunaLogin)) : ?>
                         <form
                             action="<?= base_url('pemesanan/buat') ?>"
                             method="post"
