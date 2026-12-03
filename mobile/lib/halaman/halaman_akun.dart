@@ -5,11 +5,10 @@ import '../inti/pengelola_sesi.dart';
 import '../inti/tema_jejaksumut.dart';
 import '../layanan/layanan_api_backend.dart';
 import '../layanan/pengecualian_api.dart';
-import 'admin/dialog_pengaturan_server_admin.dart';
 import 'halaman_daftar.dart';
 import 'halaman_masuk.dart';
 
-/// Halaman profil akun, ganti kata sandi, dan pengaturan akun JejakSumut.
+/// Halaman profil akun, ganti kata sandi, dan pengelolaan sesi pengguna JejakSumut.
 class HalamanAkun extends StatelessWidget {
   final KonfigurasiServer konfigurasiServer;
   final PengelolaSesi pengelolaSesi;
@@ -29,7 +28,7 @@ class HalamanAkun extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          pengelolaSesi.apakahAdmin ? 'Akun & Pengaturan Admin' : 'Akun Saya',
+          pengelolaSesi.apakahAdmin ? 'Akun Pengelola' : 'Akun Saya',
         ),
       ),
       body: ListView(
@@ -199,32 +198,6 @@ class HalamanAkun extends StatelessWidget {
                     },
                   ),
                 ],
-              ),
-            ),
-          ],
-          if (pengelolaSesi.apakahAdmin) ...[
-            const SizedBox(height: 14),
-            Card(
-              child: ListTile(
-                leading: const Icon(
-                  Icons.dns_outlined,
-                  color: WarnaJejakSumut.primerTeal,
-                ),
-                title: const Text(
-                  'Pengaturan Server API & Mitra',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  'Backend: ${konfigurasiServer.urlApiBackend}\nProxy Mitra: ${konfigurasiServer.urlFrontendMitra}',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                isThreeLine: true,
-                trailing: const Icon(Icons.edit_outlined),
-                onTap: () => tampilkanDialogPengaturanServerAdmin(
-                  context: context,
-                  konfigurasiServer: konfigurasiServer,
-                  layananBackend: layananBackend,
-                ),
               ),
             ),
           ],

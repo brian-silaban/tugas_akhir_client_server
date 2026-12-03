@@ -1,18 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../inti/format_wisata.dart';
-import '../../inti/konfigurasi_server.dart';
 import '../../inti/tema_jejaksumut.dart';
 import '../../komponen/badge_status_reservasi.dart';
 import '../../layanan/layanan_api_backend.dart';
 import '../../model/reservasi_model.dart';
-import 'dialog_pengaturan_server_admin.dart';
 import 'modal_detail_reservasi_admin.dart';
 
 /// Halaman Dasbor Admin (3 kartu KPI tanpa E-Pass Aktif dan tanpa nominal uang).
 class HalamanDasborAdmin extends StatefulWidget {
   final LayananApiBackend layananBackend;
-  final KonfigurasiServer konfigurasiServer;
   final VoidCallback onBukaKelolaDestinasi;
   final VoidCallback onBukaDataReservasi;
   final VoidCallback onBukaModerasiUlasan;
@@ -20,7 +17,6 @@ class HalamanDasborAdmin extends StatefulWidget {
   const HalamanDasborAdmin({
     super.key,
     required this.layananBackend,
-    required this.konfigurasiServer,
     required this.onBukaKelolaDestinasi,
     required this.onBukaDataReservasi,
     required this.onBukaModerasiUlasan,
@@ -65,28 +61,12 @@ class _HalamanDasborAdminState extends State<HalamanDasborAdmin> {
     }
   }
 
-  Future<void> _bukaPengaturanServer() async {
-    final tersimpan = await tampilkanDialogPengaturanServerAdmin(
-      context: context,
-      konfigurasiServer: widget.konfigurasiServer,
-      layananBackend: widget.layananBackend,
-    );
-    if (tersimpan && mounted) {
-      _muatStatistik();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dasbor Pengelola'),
         actions: [
-          IconButton(
-            onPressed: _bukaPengaturanServer,
-            icon: const Icon(Icons.dns_outlined),
-            tooltip: 'Pengaturan Server API & Mitra',
-          ),
           IconButton(
             onPressed: _muatStatistik,
             icon: const Icon(Icons.refresh_rounded),
