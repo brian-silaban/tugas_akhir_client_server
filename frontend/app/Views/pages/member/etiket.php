@@ -3,57 +3,26 @@
 <?= $this->section('konten') ?>
 <?php
 $etiket      = is_array($data_etiket ?? null) ? $data_etiket : [];
-$statusTiket = (string) ($etiket['status'] ?? 'menunggu');
 $pesanSukses = (string) (session('pesan_sukses') ?? '');
 $pesanError  = (string) (session('pesan_error') ?? '');
 
-// Evaluasi status E-Pass otomatis berdasarkan tanggal kunjungan (WIB) tanpa cron job.
-$zonaWib                = new \DateTimeZone('Asia/Jakarta');
-$hariIniWib             = (new \DateTimeImmutable('today', $zonaWib))->format('Y-m-d');
-$tanggalKunjunganMentah = substr(trim((string) ($etiket['tanggal_kunjungan'] ?? '')), 0, 10);
-$lewatTanggal           = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalKunjunganMentah) === 1
-    && $hariIniWib > $tanggalKunjunganMentah;
+// Evaluasi status reservasi otomatis dari satu helper terpusat (hanya Aktif / Kadaluarsa).
+$zonaWib     = new \DateTimeZone('Asia/Jakarta');
+$infoStatus  = tentukanStatusReservasi($etiket);
+$kodeStatus  = $infoStatus['kode'];
+$labelStatus = $infoStatus['label'];
+$qrNonaktif  = ! $infoStatus['apakah_aktif'];
 
-$statusEpass = (string) ($etiket['status_epass'] ?? '');
-if ($statusEpass === '') {
-    if ($statusTiket === 'dibatalkan') {
-        $statusEpass = 'dibatalkan';
-    } elseif ($statusTiket === 'lunas') {
-        $statusEpass = 'lunas';
-    } elseif ($lewatTanggal) {
-        $statusEpass = 'kedaluwarsa';
-    } else {
-        $statusEpass = 'aktif';
-    }
-}
-
-$qrNonaktif = false;
-if ($statusEpass === 'lunas') {
+if ($infoStatus['apakah_aktif']) {
     $kelasStatus  = 'bg-[#e4f3ea] text-[#174d32] border-[#9fd4b5]';
-    $ikonStatus   = 'verified';
-    $labelStatus  = 'Terverifikasi · Lunas';
+    $ikonStatus   = 'confirmation_number';
     $badgeBawahQr = 'Scan di Loket Masuk';
-    $catatanStub  = 'Pembayaran tiket telah diverifikasi. Tunjukkan e-pass ini kepada petugas loket saat kedatangan.';
-} elseif ($statusEpass === 'dibatalkan') {
-    $kelasStatus  = 'bg-[#f2e8e4] text-[#6b4e45] border-[#d9c5bd]';
-    $ikonStatus   = 'cancel';
-    $labelStatus  = 'Dibatalkan';
-    $badgeBawahQr = 'Tidak Berlaku';
-    $catatanStub  = 'E-pass ini telah dibatalkan dan tidak lagi berlaku untuk masuk destinasi.';
-    $qrNonaktif   = true;
-} elseif ($statusEpass === 'kedaluwarsa') {
+    $catatanStub  = 'Tunjukkan e-pass ini di loket destinasi. Tiket otomatis kadaluarsa jika melewati tanggal kunjungan.';
+} else {
     $kelasStatus  = 'bg-[#fdece7] text-[#8c2d08] border-[#e8b8a7]';
     $ikonStatus   = 'event_busy';
-    $labelStatus  = 'Kedaluwarsa';
-    $badgeBawahQr = 'Kedaluwarsa';
-    $catatanStub  = 'E-pass ini sudah hangus otomatis karena melewati tanggal kunjungan.';
-    $qrNonaktif   = true;
-} else {
-    $kelasStatus  = 'bg-[#fff3dc] text-[#7c3b0a] border-[#f0c784]';
-    $ikonStatus   = 'confirmation_number';
-    $labelStatus  = 'Aktif / Bayar di Loket';
-    $badgeBawahQr = 'Scan di Loket Masuk';
-    $catatanStub  = 'Tunjukkan e-pass ini di loket saat membayar. Tiket otomatis hangus jika melewati tanggal kunjungan.';
+    $badgeBawahQr = 'Kadaluarsa';
+    $catatanStub  = 'E-pass ini sudah kadaluarsa otomatis karena melewati tanggal kunjungan.';
 }
 
 // Format tanggal lengkap berbahasa Indonesia tanpa bergantung pada locale server.
@@ -527,7 +496,7 @@ $polaFinderAktif = static function (int $barisLokal, int $kolomLokal): bool {
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#eef5f6] text-[11px] font-bold text-[#00545b] tabular-nums">2</span>
-                    <span>E-Pass berstatus <strong>Aktif / Bayar di Loket</strong> ditunjukkan saat pembayaran di loket masuk, kemudian petugas akan mencatat verifikasi pembayaran.</span>
+                    <span>E-Pass berstatus <strong>Aktif</strong> berlaku untuk ditunjukkan di loket masuk destinasi sesuai jadwal kunjungan yang tertera.</span>
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#eef5f6] text-[11px] font-bold text-[#00545b] tabular-nums">3</span>
@@ -548,10 +517,10 @@ $polaFinderAktif = static function (int $barisLokal, int $kolomLokal): bool {
 
     </div>
 
-    <?php if ($statusEpass === 'aktif') : ?>
+    <?php if ($kodeStatus === 'aktif') : ?>
         <div class="no-print mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-[#e5d7d0] bg-surface-container-lowest px-5 py-4">
             <p class="text-sm text-on-surface-variant">
-                Berubah rencana? E-Pass berstatus Aktif / Bayar di Loket masih dapat dibatalkan sebelum melewati tanggal kunjungan.
+                Berubah rencana? Reservasi berstatus Aktif masih dapat dibatalkan sebelum melewati tanggal kunjungan.
             </p>
             <form action="<?= base_url('pemesanan/batal/' . $idPemesanan) ?>"
                   method="post"
@@ -559,7 +528,7 @@ $polaFinderAktif = static function (int $barisLokal, int $kolomLokal): bool {
                   data-swal-konfirmasi
                   data-swal-ikon="warning"
                   data-swal-judul="Batalkan Tiket Ini?"
-                  data-swal-teks="Tiket <?= esc($kodePemesanan, 'attr') ?> yang dibatalkan tidak dapat diaktifkan kembali."
+                  data-swal-teks="Tiket <?= esc($kodePemesanan, 'attr') ?> yang dibatalkan akan dihapus dari daftar reservasi."
                   data-swal-tombol-ya="Ya, Batalkan Tiket"
                   data-swal-bahaya="true"
                   data-teks-proses="Membatalkan..."
@@ -572,10 +541,10 @@ $polaFinderAktif = static function (int $barisLokal, int $kolomLokal): bool {
                 </button>
             </form>
         </div>
-    <?php elseif ($statusEpass === 'kedaluwarsa') : ?>
+    <?php else : ?>
         <div role="status" class="no-print mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-[#e8b8a7] bg-[#fdece7] px-5 py-4">
             <p class="text-sm font-medium text-[#8c2d08]">
-                E-Pass ini telah melewati tanggal kunjungan dan otomatis kedaluwarsa. Buat reservasi baru apabila ingin menjadwalkan ulang kunjungan.
+                Reservasi ini telah melewati tanggal kunjungan dan otomatis berstatus Kadaluarsa. Buat reservasi baru apabila ingin menjadwalkan ulang kunjungan.
             </p>
             <a href="<?= base_url('destinasi') ?>"
                class="transisi-etiket cursor-pointer shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-[#8c2d08] bg-white px-4 py-2 text-sm font-semibold text-[#8c2d08] hover:bg-[#fff6f3] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition">

@@ -5,7 +5,6 @@
 $daftarTiket = is_array($daftar_tiket ?? null) ? $daftar_tiket : [];
 $pesanSukses = (string) (session('pesan_sukses') ?? '');
 $pesanError  = (string) (session('pesan_error') ?: ($pesan_error ?? ''));
-$hariIniWib  = (new \DateTimeImmutable('today', new \DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
 
 // Peta nama bulan Indonesia agar tanggal konsisten tanpa bergantung pada locale OS server.
 $namaBulanId = [
@@ -50,7 +49,7 @@ $formatTanggalSingkat = static function (?string $tanggal) use ($namaBulanId): s
                     Tiket Saya
                 </h1>
                 <p class="mt-2 text-sm text-on-surface-variant max-w-xl">
-                    Pantau status E-Pass kunjungan, tunjukkan kode di loket saat membayar, atau batalkan reservasi aktif sebelum tanggal kunjungan.
+                    Pantau status reservasi kunjungan (Aktif atau Kadaluarsa), buka tiket elektronik, atau batalkan reservasi aktif sebelum melewati tanggal kunjungan.
                 </p>
             </div>
 
@@ -124,42 +123,15 @@ $formatTanggalSingkat = static function (?string $tanggal) use ($namaBulanId): s
         <ul class="space-y-4">
             <?php foreach ($daftarTiket as $tiket) : ?>
                 <?php
-                    $statusTiket            = (string) ($tiket['status'] ?? 'menunggu');
-                    $tanggalKunjunganMentah = substr(trim((string) ($tiket['tanggal_kunjungan'] ?? '')), 0, 10);
-                    $lewatTanggal           = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalKunjunganMentah) === 1
-                        && $hariIniWib > $tanggalKunjunganMentah;
-
-                    $statusEpass = (string) ($tiket['status_epass'] ?? '');
-                    if ($statusEpass === '') {
-                        if ($statusTiket === 'dibatalkan') {
-                            $statusEpass = 'dibatalkan';
-                        } elseif ($statusTiket === 'lunas') {
-                            $statusEpass = 'lunas';
-                        } elseif ($lewatTanggal) {
-                            $statusEpass = 'kedaluwarsa';
-                        } else {
-                            $statusEpass = 'aktif';
-                        }
-                    }
-
-                    if ($statusEpass === 'lunas') {
+                    $infoStatus = tentukanStatusReservasi($tiket);
+                    if ($infoStatus['apakah_aktif']) {
                         $kelasStatus = 'bg-[#e8f6ea] text-[#174d32] border border-[#9fd4b5]';
-                        $ikonStatus  = 'verified';
-                        $labelStatus = 'Terverifikasi · Lunas';
-                    } elseif ($statusEpass === 'dibatalkan') {
-                        $kelasStatus = 'bg-surface-container text-on-surface-variant border border-outline/40';
-                        $ikonStatus  = 'cancel';
-                        $labelStatus = 'Dibatalkan';
-                    } elseif ($statusEpass === 'kedaluwarsa') {
+                        $ikonStatus  = 'confirmation_number';
+                    } else {
                         $kelasStatus = 'bg-[#fdece7] text-[#8c2d08] border border-[#e8b8a7]';
                         $ikonStatus  = 'event_busy';
-                        $labelStatus = 'Kedaluwarsa';
-                    } else {
-                        $kelasStatus = 'bg-[#fff3dc] text-[#7c3b0a] border border-[#f0c784]';
-                        $ikonStatus  = 'confirmation_number';
-                        $labelStatus = 'Aktif / Bayar di Loket';
                     }
-
+                    $labelStatus   = $infoStatus['label'];
                     $kotaDestinasi = trim((string) ($tiket['kota_destinasi'] ?? ''));
                     $lokasiTampil  = $kotaDestinasi !== '' ? $kotaDestinasi . ', Sumatera Utara' : 'Sumatera Utara';
                 ?>
@@ -234,7 +206,7 @@ $formatTanggalSingkat = static function (?string $tanggal) use ($namaBulanId): s
                                     <span>Buka E-Pass</span>
                                 </a>
 
-                                <?php if ($statusEpass === 'aktif') : ?>
+                                <?php if ($infoStatus['apakah_aktif']) : ?>
                                     <form action="<?= base_url('pemesanan/batal/' . (int) $tiket['id']) ?>"
                                           method="post"
                                           data-form-batal
@@ -265,7 +237,7 @@ $formatTanggalSingkat = static function (?string $tanggal) use ($namaBulanId): s
             formulir.setAttribute('data-swal-konfirmasi', '');
             formulir.setAttribute('data-swal-ikon', 'warning');
             formulir.setAttribute('data-swal-judul', 'Batalkan Tiket?');
-            formulir.setAttribute('data-swal-teks', 'Tiket ' + kode + ' yang dibatalkan tidak dapat dikembalikan.');
+            formulir.setAttribute('data-swal-teks', 'Tiket ' + kode + ' yang dibatalkan akan dihapus dari daftar reservasi.');
             formulir.setAttribute('data-swal-tombol-ya', 'Ya, Batalkan Tiket');
             formulir.setAttribute('data-swal-bahaya', 'true');
             formulir.setAttribute('data-teks-proses', 'Membatalkan...');

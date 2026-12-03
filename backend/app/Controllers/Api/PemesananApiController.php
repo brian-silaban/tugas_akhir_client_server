@@ -283,24 +283,20 @@ class PemesananApiController extends ResourceController
             );
         }
 
-        // E-Pass hanya bisa dibatalkan selama berstatus aktif dan belum melewati tanggal kunjungan.
-        if ($tiket['status'] !== 'menunggu') {
+        // Reservasi hanya bisa dibatalkan selama masih berstatus Aktif (belum melewati tanggal kunjungan).
+        if (! empty($tiket['apakah_kadaluarsa']) || ($tiket['status'] ?? '') !== PemesananModel::STATUS_AKTIF) {
             return $this->kirimGagal(
-                'E-Pass hanya bisa dibatalkan selama berstatus Aktif / Bayar di Loket.',
-                ResponseInterface::HTTP_CONFLICT
-            );
-        }
-
-        if (! empty($tiket['apakah_kedaluwarsa'])) {
-            return $this->kirimGagal(
-                'E-Pass sudah kedaluwarsa karena melewati tanggal kunjungan dan tidak dapat dibatalkan.',
+                'Reservasi sudah kadaluarsa karena melewati tanggal kunjungan dan tidak dapat dibatalkan.',
                 ResponseInterface::HTTP_CONFLICT
             );
         }
 
         try {
-            // Stored Procedure mengunci baris (FOR UPDATE) sebelum mengubah status.
-            $tiketTerbaru = $pemesananModel->ubahStatusDenganProsedur((int) $tiket['id'], 'dibatalkan');
+            // Stored Procedure mengunci baris (FOR UPDATE) dan menghapus reservasi aktif milik member.
+            $tiketTerhapus = $pemesananModel->batalkanPemesananMemberDenganProsedur(
+                (int) $tiket['id'],
+                (int) $tiket['id_pengguna']
+            );
         } catch (DomainException $kesalahan) {
             return $this->kirimGagal(
                 $kesalahan->getMessage(),
@@ -310,15 +306,15 @@ class PemesananApiController extends ResourceController
             log_message('error', 'Gagal membatalkan pemesanan: ' . $kesalahan->getMessage());
 
             return $this->kirimGagal(
-                'Gagal membatalkan E-Pass pada server. Silakan coba lagi.',
+                'Gagal membatalkan reservasi pada server. Silakan coba lagi.',
                 ResponseInterface::HTTP_INTERNAL_SERVER_ERROR
             );
         }
 
         return $this->respond([
             'status' => 'berhasil',
-            'pesan'  => 'Tiket dengan kode ' . $tiket['kode_pemesanan'] . ' berhasil dibatalkan.',
-            'data'   => $tiketTerbaru,
+            'pesan'  => 'Reservasi dengan kode ' . $tiket['kode_pemesanan'] . ' berhasil dibatalkan.',
+            'data'   => $tiketTerhapus,
         ], ResponseInterface::HTTP_OK);
     }
 

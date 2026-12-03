@@ -8,35 +8,30 @@ class PemesananAdminController extends BasisAdminController
 {
     public function index(): string
     {
-        $status = $this->request->getGet('status') ?? '';
-        $hasil = $this->layananApi->kirimGet('/admin/pemesanan', [
+        $statusMentah = strtolower(trim((string) ($this->request->getGet('status') ?? '')));
+        $status       = in_array($statusMentah, ['aktif', 'kadaluarsa'], true) ? $statusMentah : '';
+        $kataKunci    = trim((string) ($this->request->getGet('cari') ?? ''));
+        $urutan       = trim((string) ($this->request->getGet('urut') ?? 'terbaru'));
+
+        $parameterApi = [
             'halaman' => $this->nomorHalaman(),
-            'status' => $status,
-        ]);
+            'status'  => $status,
+            'cari'    => $kataKunci,
+            'urut'    => $urutan,
+        ];
+
+        $hasil = $this->layananApi->kirimGet('/admin/pemesanan', $parameterApi);
 
         return view('pages/admin/pemesanan', [
-            'judul_halaman' => 'Data Reservasi / Minat Kunjungan',
-            'pesan_api' => $hasil['pesan_error'],
+            'judul_halaman'    => 'Data Reservasi',
+            'pesan_api'        => $hasil['pesan_error'],
+            'ringkasan'        => $hasil['data']['ringkasan'] ?? [],
             'daftar_pemesanan' => $hasil['data']['daftar'] ?? [],
-            'paginasi' => $hasil['data']['paginasi'] ?? [],
-            'filter_status' => is_string($status) ? $status : '',
+            'paginasi'         => $hasil['data']['paginasi'] ?? [],
+            'filter_status'    => $status,
+            'kata_kunci'       => $kataKunci,
+            'urutan'           => $urutan,
         ]);
-    }
-
-    public function ubahStatus(int $id): RedirectResponse
-    {
-        $hasil = $this->layananApi->kirimPatch('/pemesanan/' . $id . '/status', [
-            'status' => $this->request->getPost('status'),
-        ]);
-
-        $statusFilter = $this->request->getPost('filter_status');
-        $halaman = filter_var($this->request->getPost('halaman'), FILTER_VALIDATE_INT);
-        $parameter = ['halaman' => min(1000000, max(1, (int) $halaman))];
-        if (in_array($statusFilter, ['aktif', 'menunggu', 'kedaluwarsa', 'lunas', 'dibatalkan'], true)) {
-            $parameter['status'] = $statusFilter;
-        }
-
-        return $this->hasilAksi($hasil, 'admin/pemesanan?' . http_build_query($parameter));
     }
 
     public function ulasan(): string

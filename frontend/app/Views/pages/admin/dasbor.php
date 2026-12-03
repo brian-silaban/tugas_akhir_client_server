@@ -1,6 +1,6 @@
 <?= $this->extend('pages/admin/tata_letak') ?>
 <?= $this->section('pengantar_halaman') ?>
-Data reservasi / minat kunjungan wisatawan, status E-Pass otomatis berbasis tanggal, ulasan terbaru, dan status layanan API.
+Ringkasan informasi data reservasi wisatawan, katalog destinasi, ulasan terbaru, dan status layanan API.
 <?= $this->endSection() ?>
 <?= $this->section('aksi_halaman') ?>
 <div class="aksi">
@@ -11,22 +11,19 @@ Data reservasi / minat kunjungan wisatawan, status E-Pass otomatis berbasis tang
 <?= $this->endSection() ?>
 
 <?= $this->section('isi') ?>
-<?php
-$hariIniWib = (new \DateTimeImmutable('today', new \DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
-?>
 <?php if ($statistik !== []): ?>
     <?php
-    $jumlahAktif       = (int) ($statistik['jumlah_pemesanan']['aktif'] ?? $statistik['jumlah_pemesanan']['menunggu'] ?? 0);
-    $jumlahKedaluwarsa = (int) ($statistik['jumlah_pemesanan']['kedaluwarsa'] ?? 0);
-    $jumlahLunas       = (int) ($statistik['jumlah_pemesanan']['lunas'] ?? 0);
-    $jumlahBatal       = (int) ($statistik['jumlah_pemesanan']['dibatalkan'] ?? 0);
-    $totalReservasi    = (int) ($statistik['total_reservasi']
-        ?? $statistik['jumlah_pemesanan']['total']
-        ?? ($jumlahAktif + $jumlahKedaluwarsa + $jumlahLunas + $jumlahBatal));
-    $totalPendapatan   = (int) ($statistik['total_pendapatan'] ?? 0);
+    $ringkasanReservasi = is_array($statistik['ringkasan_reservasi'] ?? null)
+        ? $statistik['ringkasan_reservasi']
+        : [];
+    $jumlahAktif      = (int) ($ringkasanReservasi['aktif'] ?? 0);
+    $jumlahKadaluarsa = (int) ($ringkasanReservasi['kadaluarsa'] ?? 0);
+    $totalReservasi   = (int) ($ringkasanReservasi['total']
+        ?? $statistik['total_reservasi']
+        ?? ($jumlahAktif + $jumlahKadaluarsa));
     ?>
-    <section class="kisi-kpi-utama" aria-label="Statistik Data Reservasi / Minat Kunjungan JejakSumut">
-        <a class="kartu-kpi unggulan" href="<?= esc(site_url('admin/pemesanan'), 'attr') ?>">
+    <section class="kisi-kpi-utama" aria-label="Statistik Data Reservasi dan Platform JejakSumut">
+        <div class="kartu-kpi unggulan">
             <div class="kepala-kpi">
                 <span class="label-kpi">Data Reservasi / Minat Kunjungan</span>
                 <span class="ikon-kpi" aria-hidden="true">
@@ -35,25 +32,9 @@ $hariIniWib = (new \DateTimeImmutable('today', new \DateTimeZone('Asia/Jakarta')
             </div>
             <strong class="angka-kpi"><?= esc(number_format($totalReservasi, 0, ',', '.')) ?></strong>
             <div class="kaki-kpi">
-                <span><?= esc(number_format($jumlahLunas, 0, ',', '.')) ?> lunas · Rp <?= esc(number_format($totalPendapatan, 0, ',', '.')) ?></span>
-                <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+                <span><?= esc(number_format($jumlahAktif, 0, ',', '.')) ?> aktif · <?= esc(number_format($jumlahKadaluarsa, 0, ',', '.')) ?> kadaluarsa</span>
             </div>
-        </a>
-
-        <a class="kartu-kpi <?= $jumlahAktif > 0 ? 'perlu-tindakan' : '' ?>"
-           href="<?= esc(site_url('admin/pemesanan?status=aktif'), 'attr') ?>">
-            <div class="kepala-kpi">
-                <span class="label-kpi">E-Pass Aktif / Bayar di Loket</span>
-                <span class="ikon-kpi" aria-hidden="true">
-                    <span class="material-symbols-outlined"><?= $jumlahAktif > 0 ? 'event_available' : 'task_alt' ?></span>
-                </span>
-            </div>
-            <strong class="angka-kpi"><?= esc(number_format($jumlahAktif, 0, ',', '.')) ?></strong>
-            <div class="kaki-kpi">
-                <span><?= esc(number_format($jumlahKedaluwarsa, 0, ',', '.')) ?> kedaluwarsa · <?= esc(number_format($jumlahBatal, 0, ',', '.')) ?> batal</span>
-                <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
-            </div>
-        </a>
+        </div>
 
         <a class="kartu-kpi" href="<?= esc(site_url('admin/destinasi'), 'attr') ?>">
             <div class="kepala-kpi">
@@ -62,7 +43,7 @@ $hariIniWib = (new \DateTimeImmutable('today', new \DateTimeZone('Asia/Jakarta')
                     <span class="material-symbols-outlined">landscape</span>
                 </span>
             </div>
-            <strong class="angka-kpi"><?= esc(number_format($statistik['jumlah_destinasi'], 0, ',', '.')) ?></strong>
+            <strong class="angka-kpi"><?= esc(number_format((int) ($statistik['jumlah_destinasi'] ?? 0), 0, ',', '.')) ?></strong>
             <div class="kaki-kpi">
                 <span>Objek wisata Sumut</span>
                 <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
@@ -76,7 +57,7 @@ $hariIniWib = (new \DateTimeImmutable('today', new \DateTimeZone('Asia/Jakarta')
                     <span class="material-symbols-outlined">group</span>
                 </span>
             </div>
-            <strong class="angka-kpi"><?= esc(number_format($statistik['jumlah_pengguna'], 0, ',', '.')) ?></strong>
+            <strong class="angka-kpi"><?= esc(number_format((int) ($statistik['jumlah_pengguna'] ?? 0), 0, ',', '.')) ?></strong>
             <div class="kaki-kpi">
                 <span>Akun terdaftar di platform</span>
             </div>
@@ -94,9 +75,8 @@ $hariIniWib = (new \DateTimeImmutable('today', new \DateTimeZone('Asia/Jakarta')
         <div class="kepala-bagian">
             <div>
                 <h2 id="judul-pemesanan-terbaru">Data Reservasi / Minat Kunjungan Terbaru</h2>
-                <p class="keterangan-bagian">Reservasi E-Pass wisatawan terbaru dengan status otomatis berbasis tanggal kunjungan.</p>
+                <p class="keterangan-bagian">Informasi reservasi terbaru (hanya baca). Klik baris untuk melihat detail.</p>
             </div>
-            <a href="<?= esc(site_url('admin/pemesanan'), 'attr') ?>">Lihat semua</a>
         </div>
 
         <?php if (! empty($pemesanan_terbaru)): ?>
@@ -104,80 +84,51 @@ $hariIniWib = (new \DateTimeImmutable('today', new \DateTimeZone('Asia/Jakarta')
                 <table>
                     <thead>
                         <tr>
-                            <th scope="col">Kode &amp; Pemesan</th>
-                            <th scope="col">Destinasi</th>
-                            <th scope="col">Total</th>
+                            <th scope="col">Pemesan &amp; Kontak</th>
+                            <th scope="col">Destinasi / Layanan</th>
+                            <th scope="col">Tanggal Kunjungan</th>
                             <th scope="col">Status</th>
-                            <th scope="col">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php foreach ($pemesanan_terbaru as $pesanan): ?>
                             <?php
-                            $statusMentah   = (string) ($pesanan['status'] ?? 'menunggu');
-                            $tanggalMentah  = substr(trim((string) ($pesanan['tanggal_kunjungan'] ?? '')), 0, 10);
-                            $lewatTanggal   = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalMentah) === 1
-                                && $hariIniWib > $tanggalMentah;
-                            $statusEpass    = (string) ($pesanan['status_epass'] ?? '');
-                            if ($statusEpass === '') {
-                                if ($statusMentah === 'dibatalkan') {
-                                    $statusEpass = 'dibatalkan';
-                                } elseif ($statusMentah === 'lunas') {
-                                    $statusEpass = 'lunas';
-                                } elseif ($lewatTanggal) {
-                                    $statusEpass = 'kedaluwarsa';
-                                } else {
-                                    $statusEpass = 'aktif';
-                                }
-                            }
-
-                            if ($statusEpass === 'lunas') {
-                                $kelasStatus = 'lunas';
-                                $labelStatus = 'Lunas';
-                            } elseif ($statusEpass === 'dibatalkan') {
-                                $kelasStatus = 'dibatalkan';
-                                $labelStatus = 'Dibatalkan';
-                            } elseif ($statusEpass === 'kedaluwarsa') {
-                                $kelasStatus = 'kedaluwarsa';
-                                $labelStatus = 'Kedaluwarsa';
-                            } else {
-                                $kelasStatus = 'aktif-loket';
-                                $labelStatus = 'Aktif / Bayar di Loket';
-                            }
+                            $infoStatus       = tentukanStatusReservasi($pesanan);
+                            $tanggalKunjungan = date('d/m/Y', strtotime((string) ($pesanan['tanggal_kunjungan'] ?? 'now')));
+                            $tanggalDibuat    = ! empty($pesanan['dibuat_pada'])
+                                ? date('d/m/Y H:i', strtotime((string) $pesanan['dibuat_pada'])) . ' WIB'
+                                : '-';
+                            $payloadDetail = [
+                                'kode'         => (string) ($pesanan['kode_pemesanan'] ?? '-'),
+                                'nama'         => (string) ($pesanan['nama_pemesan'] ?? '-'),
+                                'kontak'       => (string) ($pesanan['email_pemesan'] ?? '-'),
+                                'destinasi'    => (string) ($pesanan['nama_destinasi'] ?? '-'),
+                                'kota'         => (string) ($pesanan['nama_kabupaten_kota'] ?? $pesanan['kota_destinasi'] ?? 'Sumatera Utara'),
+                                'tanggal'      => $tanggalKunjungan,
+                                'jumlah'       => (int) ($pesanan['jumlah_pengunjung'] ?? 1) . ' orang',
+                                'status_kode'  => $infoStatus['kode'],
+                                'status_label' => $infoStatus['label'],
+                                'dibuat'       => $tanggalDibuat,
+                            ];
                             ?>
-                            <tr>
+                            <tr class="baris-klik-detail"
+                                tabindex="0"
+                                role="button"
+                                aria-label="Lihat detail reservasi <?= esc((string) ($pesanan['nama_pemesan'] ?? ''), 'attr') ?>"
+                                data-detail-reservasi="<?= esc((string) json_encode($payloadDetail, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'attr') ?>">
                                 <td>
-                                    <strong class="angka"><?= esc($pesanan['kode_pemesanan']) ?></strong>
-                                    <small><?= esc($pesanan['nama_pemesan']) ?></small>
+                                    <strong><?= esc((string) ($pesanan['nama_pemesan'] ?? '-')) ?></strong>
+                                    <small><?= esc((string) ($pesanan['email_pemesan'] ?? '-')) ?></small>
                                 </td>
                                 <td>
-                                    <?= esc($pesanan['nama_destinasi']) ?>
-                                    <small><?= esc($pesanan['jumlah_pengunjung']) ?> orang · <?= esc(date('d/m/Y', strtotime((string) $pesanan['tanggal_kunjungan']))) ?></small>
+                                    <?= esc((string) ($pesanan['nama_destinasi'] ?? '-')) ?>
+                                    <small><?= esc((string) (int) ($pesanan['jumlah_pengunjung'] ?? 1)) ?> orang · <?= esc((string) ($pesanan['kode_pemesanan'] ?? '-')) ?></small>
                                 </td>
-                                <td class="angka">Rp <?= esc(number_format((int) $pesanan['total_harga'], 0, ',', '.')) ?></td>
-                                <td><span class="status <?= esc($kelasStatus, 'attr') ?>"><?= esc($labelStatus) ?></span></td>
+                                <td class="angka"><?= esc($tanggalKunjungan) ?></td>
                                 <td>
-                                    <?php if ($statusEpass === 'aktif'): ?>
-                                        <form method="post"
-                                              action="<?= esc(site_url('admin/pemesanan/' . $pesanan['id'] . '/status'), 'attr') ?>"
-                                              data-swal-konfirmasi>
-                                            <?= csrf_field() ?>
-                                            <button class="tombol tombol-kecil tombol-teal"
-                                                    type="submit"
-                                                    name="status"
-                                                    value="lunas"
-                                                    data-swal-ikon="question"
-                                                    data-swal-judul="Verifikasi Tiket Lunas?"
-                                                    data-swal-teks="Sahkan pembayaran Rp <?= esc(number_format((int) $pesanan['total_harga'], 0, ',', '.'), 'attr') ?> untuk tiket <?= esc($pesanan['kode_pemesanan'], 'attr') ?>?"
-                                                    data-swal-tombol-ya="Ya, Verifikasi"
-                                                    data-swal-bahaya="false"
-                                                    data-teks-proses="Memproses...">
-                                                <span data-teks-tombol>Verifikasi</span>
-                                            </button>
-                                        </form>
-                                    <?php else: ?>
-                                        <span aria-label="Tidak ada aksi">-</span>
-                                    <?php endif ?>
+                                    <span class="status <?= esc($infoStatus['kode'], 'attr') ?>">
+                                        <?= esc($infoStatus['label']) ?>
+                                    </span>
                                 </td>
                             </tr>
                         <?php endforeach ?>
@@ -257,4 +208,6 @@ $hariIniWib = (new \DateTimeImmutable('today', new \DateTimeZone('Asia/Jakarta')
         </section>
     </div>
 </div>
+
+<?= view('pages/admin/modal_detail_reservasi') ?>
 <?= $this->endSection() ?>

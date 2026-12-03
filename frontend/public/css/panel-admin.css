@@ -248,10 +248,10 @@ ul.notifikasi { padding-left: 2rem; }
 .gagal { background: #fff0e9; border-color: #ecc2b1; color: #8a2d08; }
 .sukses { background: #eaf3e9; border-color: #c2dec2; color: #285137; }
 
-/* ================= DASBOR 4 KARTU KPI SEIMBANG ================= */
+/* ================= DASBOR 3 KARTU KPI SEIMBANG ================= */
 .kisi-kpi-utama {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
     margin-bottom: 1.5rem;
 }
@@ -410,10 +410,9 @@ a.kartu-kpi.unggulan:hover {
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
-.status.aktif, .status.lunas { color: #21583e; background: #e4f1e8; }
-.status.menunggu, .status.aktif-loket, .status.simulasi { color: #7c3b0a; background: #fff3dc; }
-.status.kedaluwarsa { color: #8c2d08; background: #fdece7; }
-.status.dibatalkan { color: #665751; background: #eee7e3; }
+.status.aktif { color: #21583e; background: #e4f1e8; }
+.status.kadaluarsa { color: #8c2d08; background: #fdece7; }
+.status.simulasi { color: #7c3b0a; background: #fff3dc; }
 .status.rating { color: #85420e; background: #fff0d6; }
 .status.rating .material-symbols-outlined { font-size: 14px; color: #d97706; }
 .status.putus { color: #8a370e; background: #f8e7dc; }
@@ -550,4 +549,134 @@ legend { padding-inline: 0.5rem; font-size: 1.15rem; }
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; }
+}
+
+/* ================= RINGKASAN, FILTER, BARIS & MODAL DATA RESERVASI ================= */
+.ringkasan-reservasi {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.9rem;
+    margin-bottom: 1.1rem;
+}
+
+.kartu-ringkas {
+    background: var(--putih);
+    border: 1px solid var(--garis);
+    border-radius: var(--radius-kartu);
+    padding: 0.95rem 1.15rem;
+    box-shadow: var(--bayangan);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.kartu-ringkas span {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--redup);
+}
+
+.kartu-ringkas strong {
+    font-size: 1.45rem;
+    line-height: 1;
+    color: var(--teks);
+}
+
+.status-teks-aktif { color: #21583e !important; }
+.status-teks-kadaluarsa { color: #8c2d08 !important; }
+
+.bilah-reservasi .form-filter-reservasi {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+    flex: 1 1 560px;
+}
+
+.grup-filter {
+    display: flex;
+    flex-direction: column;
+    min-width: 155px;
+    flex: 1 1 170px;
+}
+
+.baris-klik-detail {
+    cursor: pointer;
+    transition: background-color 0.14s ease;
+}
+
+.baris-klik-detail:hover {
+    background: #f9f0eb !important;
+}
+
+.baris-klik-detail:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: -2px;
+}
+
+dialog.modal-detail-reservasi {
+    width: min(520px, calc(100vw - 2rem));
+    border: 1px solid var(--garis);
+    border-radius: var(--radius-kartu);
+    background: var(--putih);
+    color: var(--teks);
+    padding: 1.45rem;
+    box-shadow: 0 24px 48px rgba(36, 29, 25, 0.22);
+}
+
+dialog.modal-detail-reservasi::backdrop {
+    background: rgba(36, 29, 25, 0.48);
+    backdrop-filter: blur(2px);
+}
+
+.modal-detail-kepala {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid var(--garis);
+}
+
+.modal-detail-daftar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem 1rem;
+    margin: 1.15rem 0;
+}
+
+.modal-detail-daftar dt {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--redup);
+}
+
+.modal-detail-daftar dd {
+    margin-top: 0.22rem;
+    font-size: 0.9rem;
+    color: var(--teks);
+    overflow-wrap: anywhere;
+}
+
+.modal-detail-penuh {
+    grid-column: 1 / -1;
+}
+
+.modal-detail-kaki {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--garis);
+}
+
+@media (max-width: 640px) {
+    .ringkasan-reservasi,
+    .modal-detail-daftar {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }

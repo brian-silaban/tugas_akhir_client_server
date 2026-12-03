@@ -6,103 +6,92 @@ use App\Models\PemesananModel;
 use App\Models\UlasanModel;
 use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\HTTP\ResponseInterface;
-use DomainException;
 
 class AdminApiController extends BasisAdminApiController
 {
     public function statistik(): ResponseInterface
     {
-        $koneksi    = $this->koneksiAdmin();
-        $hariIniWib = PemesananModel::tanggalHariIniWib();
-
-        // Hitung status E-Pass otomatis berdasarkan tanggal kunjungan (WIB) tanpa cron job.
-        $ringkasan = $koneksi->query(
-            "SELECT
-                CASE
-                    WHEN status = 'menunggu' AND tanggal_kunjungan < CAST(? AS DATE) THEN 'kedaluwarsa'
-                    WHEN status = 'menunggu' THEN 'aktif'
-                    ELSE status
-                END AS status_epass,
-                COUNT(*) AS jumlah,
-                COALESCE(SUM(total_harga), 0) AS total
-             FROM v_ringkasan_pemesanan
-             GROUP BY 1",
-            [$hariIniWib]
-        )->getResultArray();
-
-        $jumlahAktif       = 0;
-        $jumlahKedaluwarsa = 0;
-        $jumlahLunas       = 0;
-        $jumlahDibatalkan  = 0;
-        $pendapatan        = 0;
-
-        foreach ($ringkasan as $baris) {
-            $statusEpass = (string) ($baris['status_epass'] ?? '');
-            $jumlahBaris = (int) ($baris['jumlah'] ?? 0);
-
-            if ($statusEpass === 'aktif') {
-                $jumlahAktif = $jumlahBaris;
-            } elseif ($statusEpass === 'kedaluwarsa') {
-                $jumlahKedaluwarsa = $jumlahBaris;
-            } elseif ($statusEpass === 'lunas') {
-                $jumlahLunas = $jumlahBaris;
-                $pendapatan  = (int) ($baris['total'] ?? 0);
-            } elseif ($statusEpass === 'dibatalkan') {
-                $jumlahDibatalkan = $jumlahBaris;
-            }
-        }
-
-        $totalReservasi = $jumlahAktif + $jumlahKedaluwarsa + $jumlahLunas + $jumlahDibatalkan;
-        $jumlahPemesanan = [
-            'menunggu'    => $jumlahAktif,
-            'aktif'       => $jumlahAktif,
-            'kedaluwarsa' => $jumlahKedaluwarsa,
-            'lunas'       => $jumlahLunas,
-            'dibatalkan'  => $jumlahDibatalkan,
-            'total'       => $totalReservasi,
-        ];
+        $koneksi   = $this->koneksiAdmin();
+        $ringkasan = $this->hitungRingkasanReservasi();
 
         return $this->berhasil([
-            'jumlah_destinasi' => $koneksi->table('v_wisata_lengkap')->countAllResults(),
-            'jumlah_pengguna'  => $koneksi->table('pengguna')->countAllResults(),
-            'jumlah_pemesanan' => $jumlahPemesanan,
-            'total_reservasi'  => $totalReservasi,
-            'total_pendapatan' => $pendapatan,
-            'ulasan_terbaru'   => $this->kueriUlasan()->limit(5)->get()->getResultArray(),
+            'jumlah_destinasi'    => $koneksi->table('v_wisata_lengkap')->countAllResults(),
+            'jumlah_pengguna'     => $koneksi->table('pengguna')->countAllResults(),
+            'ringkasan_reservasi' => $ringkasan,
+            'total_reservasi'     => $ringkasan['total'],
+            'ulasan_terbaru'      => $this->kueriUlasan()->limit(5)->get()->getResultArray(),
         ]);
     }
 
     public function daftarPemesanan(): ResponseInterface
     {
-        $status = (string) ($this->request->getGet('status') ?? '');
-        if (! in_array($status, ['', 'aktif', 'menunggu', 'kedaluwarsa', 'lunas', 'dibatalkan'], true)) {
-            return $this->gagal(422, 'Filter status harus aktif, menunggu, kedaluwarsa, lunas, atau dibatalkan.');
+        $status = strtolower(trim((string) ($this->request->getGet('status') ?? '')));
+        if (! in_array($status, ['', PemesananModel::STATUS_AKTIF, PemesananModel::STATUS_KADALUARSA], true)) {
+            return $this->gagal(422, 'Filter status harus aktif atau kadaluarsa.');
         }
+
+        $kataKunci = mb_substr(trim((string) ($this->request->getGet('cari') ?? '')), 0, 100);
+        $urutan    = trim((string) ($this->request->getGet('urut') ?? 'terbaru'));
+        $petaUrut  = [
+            'terbaru'      => ['dibuat_pada' => 'DESC', 'id' => 'DESC'],
+            'terlama'      => ['dibuat_pada' => 'ASC', 'id' => 'ASC'],
+            'nama_asc'     => ['nama_pemesan' => 'ASC', 'id' => 'DESC'],
+            'nama_desc'    => ['nama_pemesan' => 'DESC', 'id' => 'DESC'],
+            'tanggal_desc' => ['tanggal_kunjungan' => 'DESC', 'id' => 'DESC'],
+            'tanggal_asc'  => ['tanggal_kunjungan' => 'ASC', 'id' => 'DESC'],
+            'status_asc'   => ['status' => 'ASC', 'tanggal_kunjungan' => 'DESC', 'id' => 'DESC'],
+            'status_desc'  => ['status' => 'DESC', 'tanggal_kunjungan' => 'DESC', 'id' => 'DESC'],
+        ];
+        $aturanUrut = $petaUrut[$urutan] ?? $petaUrut['terbaru'];
 
         $batasMentah = filter_var($this->request->getGet('batas'), FILTER_VALIDATE_INT);
         $batas       = $batasMentah === false ? 25 : min(50, max(1, (int) $batasMentah));
         $hariIniWib  = PemesananModel::tanggalHariIniWib();
 
-        $kueri = $this->koneksiAdmin()->table('v_ringkasan_pemesanan');
-        if ($status === 'aktif' || $status === 'menunggu') {
-            $kueri->where('status', 'menunggu')->where('tanggal_kunjungan >=', $hariIniWib);
-        } elseif ($status === 'kedaluwarsa') {
-            $kueri->where('status', 'menunggu')->where('tanggal_kunjungan <', $hariIniWib);
-        } elseif ($status !== '') {
-            $kueri->where('status', $status);
+        $kueri = $this->koneksiAdmin()->table('v_ringkasan_pemesanan')
+            ->select(
+                'id, kode_pemesanan, id_pengguna, nama_pemesan, email_pemesan, '
+                . 'id_destinasi, nama_destinasi, kota_destinasi, nama_kabupaten_kota, '
+                . 'tanggal_kunjungan, jumlah_pengunjung, status, dibuat_pada'
+            );
+
+        if ($status === PemesananModel::STATUS_AKTIF) {
+            $kueri->where('status', PemesananModel::STATUS_AKTIF);
+        } elseif ($status === PemesananModel::STATUS_KADALUARSA) {
+            $kueri->where('status', PemesananModel::STATUS_KADALUARSA);
+        }
+
+        if ($kataKunci !== '') {
+            $kueri->groupStart()
+                ->like('nama_pemesan', $kataKunci, 'both', null, true)
+                ->orLike('email_pemesan', $kataKunci, 'both', null, true)
+                ->orLike('kode_pemesanan', $kataKunci, 'both', null, true)
+                ->orLike('nama_destinasi', $kataKunci, 'both', null, true)
+                ->orLike('nama_kabupaten_kota', $kataKunci, 'both', null, true)
+                ->groupEnd();
         }
 
         // Hitungan dan daftar memakai filter yang sama; pertahankan kondisi setelah menghitung.
         $jumlah   = $kueri->countAllResults(false);
         $paginasi = $this->buatPaginasi($jumlah, $batas);
-        $daftar   = $kueri->orderBy('dibuat_pada', 'DESC')->orderBy('id', 'DESC')
-            ->limit($batas, ($paginasi['halaman'] - 1) * $batas)->get()->getResultArray();
 
-        foreach ($daftar as $indeks => $baris) {
-            $daftar[$indeks] = PemesananModel::lengkapiStatusEpass($baris, $hariIniWib);
+        foreach ($aturanUrut as $kolom => $arah) {
+            $kueri->orderBy($kolom, $arah);
         }
 
-        return $this->berhasil(['daftar' => $daftar, 'paginasi' => $paginasi]);
+        $daftar = $kueri->limit($batas, ($paginasi['halaman'] - 1) * $batas)
+            ->get()
+            ->getResultArray();
+
+        foreach ($daftar as $indeks => $baris) {
+            $daftar[$indeks] = PemesananModel::lengkapiStatusReservasi($baris, $hariIniWib);
+        }
+
+        return $this->berhasil([
+            'ringkasan' => $this->hitungRingkasanReservasi(),
+            'daftar'    => $daftar,
+            'paginasi'  => $paginasi,
+        ]);
     }
 
     public function daftarUlasan(): ResponseInterface
@@ -113,27 +102,6 @@ class AdminApiController extends BasisAdminApiController
         $daftar   = $this->kueriUlasan()->limit($batas, ($paginasi['halaman'] - 1) * $batas)->get()->getResultArray();
 
         return $this->berhasil(['daftar' => $daftar, 'paginasi' => $paginasi]);
-    }
-
-    public function ubahStatusPemesanan($id): ResponseInterface
-    {
-        $statusBaru = $this->bacaMasukan()['status'] ?? null;
-        if (! in_array($statusBaru, ['lunas', 'dibatalkan'], true)) {
-            return $this->gagal(422, 'Status harus lunas atau dibatalkan.');
-        }
-
-        $modelPemesanan = new PemesananModel($this->koneksiAdmin());
-        try {
-            $pemesanan = $modelPemesanan->ubahStatusDenganProsedur((int) $id, $statusBaru);
-        } catch (DomainException $kesalahan) {
-            return $this->gagal(409, $kesalahan->getMessage());
-        }
-
-        if ($pemesanan === null) {
-            return $this->gagal(404, 'Pemesanan tidak ditemukan.');
-        }
-
-        return $this->berhasil($pemesanan, 'Status pemesanan berhasil diperbarui.');
     }
 
     public function hapusUlasan($id): ResponseInterface
@@ -150,6 +118,33 @@ class AdminApiController extends BasisAdminApiController
         }
 
         return $this->berhasil(null, 'Ulasan berhasil dihapus.');
+    }
+
+    private function hitungRingkasanReservasi(): array
+    {
+        $barisRingkasan = $this->koneksiAdmin()->query(
+            'SELECT status, COUNT(*) AS jumlah FROM v_ringkasan_pemesanan GROUP BY status'
+        )->getResultArray();
+
+        $jumlahAktif      = 0;
+        $jumlahKadaluarsa = 0;
+
+        foreach ($barisRingkasan as $baris) {
+            $kodeStatus  = (string) ($baris['status'] ?? '');
+            $jumlahBaris = (int) ($baris['jumlah'] ?? 0);
+
+            if ($kodeStatus === PemesananModel::STATUS_AKTIF) {
+                $jumlahAktif = $jumlahBaris;
+            } elseif ($kodeStatus === PemesananModel::STATUS_KADALUARSA) {
+                $jumlahKadaluarsa = $jumlahBaris;
+            }
+        }
+
+        return [
+            'total'      => $jumlahAktif + $jumlahKadaluarsa,
+            'aktif'      => $jumlahAktif,
+            'kadaluarsa' => $jumlahKadaluarsa,
+        ];
     }
 
     private function kueriUlasan(): BaseBuilder

@@ -22,7 +22,7 @@
             <?php foreach ([
                 'admin' => ['Dasbor', 'space_dashboard'],
                 'admin/destinasi' => ['Destinasi', 'landscape'],
-                'admin/pemesanan' => ['Pemesanan', 'confirmation_number'],
+                'admin/pemesanan' => ['Data Reservasi', 'event_note'],
                 'admin/ulasan' => ['Moderasi ulasan', 'rate_review'],
             ] as $rute => [$label, $ikon]): ?>
                 <?php $aktif = $rute === 'admin' ? uri_string() === 'admin' : str_starts_with(uri_string(), $rute); ?>
@@ -88,5 +88,6 @@
 
     <script src="<?= esc(base_url('js/sweetalert2.all.min.js'), 'attr') ?>" defer></script>
     <script src="<?= esc(base_url('js/notifikasi-swal.js?v=' . @filemtime(FCPATH . 'js/notifikasi-swal.js')), 'attr') ?>" defer></script>
+    <script src="<?= esc(base_url('js/admin-reservasi-modal.js?v=' . @filemtime(FCPATH . 'js/admin-reservasi-modal.js')), 'attr') ?>" defer></script>
 </body>
 </html>

@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS pemesanan (
     tanggal_kunjungan DATE NOT NULL,
     jumlah_pengunjung INTEGER NOT NULL DEFAULT 1 CHECK (jumlah_pengunjung >= 1),
     total_harga INTEGER NOT NULL DEFAULT 0 CHECK (total_harga >= 0),
-    status VARCHAR(20) NOT NULL DEFAULT 'menunggu' CHECK (status IN ('menunggu', 'lunas', 'dibatalkan')),
+    status VARCHAR(20) NOT NULL DEFAULT 'aktif' CHECK (status IN ('aktif', 'kadaluarsa')),
     dibuat_pada TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
     diperbarui_pada TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -180,6 +180,18 @@ FROM destinasi d
 JOIN kabupaten_kota kb ON d.kode_kabupaten = kb.kode_kabupaten
 JOIN kategori kt ON d.id_kategori = kt.id;
 
+-- 10b. Fungsi Sumber Kebenaran Status Reservasi (Aktif / Kadaluarsa berdasarkan WIB)
+CREATE OR REPLACE FUNCTION fn_status_reservasi(p_tanggal_kunjungan DATE)
+RETURNS VARCHAR(20)
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT CASE
+        WHEN p_tanggal_kunjungan < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::DATE THEN 'kadaluarsa'::VARCHAR(20)
+        ELSE 'aktif'::VARCHAR(20)
+    END;
+$$;
+
 -- 11. View ke-2: Ringkasan Pemesanan Tiket (Aman tanpa kata_sandi pengguna)
 CREATE OR REPLACE VIEW v_ringkasan_pemesanan AS
 SELECT
@@ -197,7 +209,7 @@ SELECT
     p.tanggal_kunjungan,
     p.jumlah_pengunjung,
     p.total_harga,
-    p.status,
+    fn_status_reservasi(p.tanggal_kunjungan) AS status,
     p.dibuat_pada,
     p.diperbarui_pada
 FROM pemesanan p
@@ -257,44 +269,43 @@ BEGIN
 END;
 $$;
 
--- 13. Stored Procedure: Verifikasi Status Pemesanan (dengan Row Locking FOR UPDATE)
-CREATE OR REPLACE PROCEDURE sp_verifikasi_pemesanan(
+-- 13. Stored Procedure: Pembatalan Reservasi Member (Row Locking FOR UPDATE)
+CREATE OR REPLACE PROCEDURE sp_batalkan_pemesanan_member(
     p_id_pemesanan INTEGER,
-    p_status_baru VARCHAR(20)
+    p_id_pengguna INTEGER
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
-    v_status_saat_ini VARCHAR(20);
+    v_id_pemilik INTEGER;
+    v_tanggal_kunjungan DATE;
 BEGIN
-    IF p_status_baru NOT IN ('menunggu', 'lunas', 'dibatalkan') THEN
-        RAISE EXCEPTION 'Status pemesanan tidak valid: %. Gunakan menunggu, lunas, atau dibatalkan.', p_status_baru;
-    END IF;
-
-    SELECT status
-    INTO v_status_saat_ini
-    FROM pemesanan
+    SELECT id_pengguna, tanggal_kunjungan
+    INTO v_id_pemilik, v_tanggal_kunjungan
+    FROM public.pemesanan
     WHERE id = p_id_pemesanan
     FOR UPDATE;
 
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Data pemesanan dengan ID % tidak ditemukan.', p_id_pemesanan;
+        RAISE EXCEPTION 'Data reservasi dengan ID % tidak ditemukan.', p_id_pemesanan;
     END IF;
 
-    IF v_status_saat_ini = 'dibatalkan' AND p_status_baru = 'lunas' THEN
-        RAISE EXCEPTION 'Pemesanan yang sudah dibatalkan tidak dapat diubah menjadi lunas.';
+    IF v_id_pemilik <> p_id_pengguna THEN
+        RAISE EXCEPTION 'Anda tidak berhak membatalkan reservasi milik pengguna lain.';
     END IF;
 
-    IF v_status_saat_ini = 'lunas' AND p_status_baru = 'menunggu' THEN
-        RAISE EXCEPTION 'Pemesanan yang sudah lunas tidak dapat dikembalikan ke menunggu.';
+    IF public.fn_status_reservasi(v_tanggal_kunjungan) <> 'aktif' THEN
+        RAISE EXCEPTION 'Reservasi sudah kadaluarsa karena melewati tanggal kunjungan dan tidak dapat dibatalkan.';
     END IF;
 
-    UPDATE pemesanan
-    SET status = p_status_baru,
-        diperbarui_pada = CURRENT_TIMESTAMP
+    DELETE FROM public.pemesanan
     WHERE id = p_id_pemesanan;
 END;
 $$;
+
+REVOKE EXECUTE ON PROCEDURE sp_batalkan_pemesanan_member(INTEGER, INTEGER) FROM PUBLIC;
 
 -- 14. Trigger Function & Trigger: Sinkronisasi Otomatis rata_rating & jumlah_ulasan Destinasi
 CREATE OR REPLACE FUNCTION fn_sinkronkan_rating_destinasi()

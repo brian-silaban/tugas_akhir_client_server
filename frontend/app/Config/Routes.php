@@ -70,7 +70,6 @@ if ($modeClient !== 'wisatawan') {
         $routes->post('destinasi', 'DestinasiAdminController::buat', ['filter' => 'csrf']);
         $routes->post('destinasi/(:num)', 'DestinasiAdminController::ubah/$1', ['filter' => 'csrf']);
         $routes->post('destinasi/(:num)/hapus', 'DestinasiAdminController::hapus/$1', ['filter' => 'csrf']);
-        $routes->post('pemesanan/(:num)/status', 'PemesananAdminController::ubahStatus/$1', ['filter' => 'csrf']);
         $routes->post('ulasan/(:num)/hapus', 'PemesananAdminController::hapusUlasan/$1', ['filter' => 'csrf']);
 
         $routes->get('ganti-sandi', '\App\Controllers\AutentikasiController::gantiSandiAdmin');

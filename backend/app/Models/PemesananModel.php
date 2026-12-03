@@ -13,6 +13,9 @@ use Throwable;
 
 class PemesananModel extends Model
 {
+    public const STATUS_AKTIF      = 'aktif';
+    public const STATUS_KADALUARSA = 'kadaluarsa';
+
     protected $table          = 'pemesanan';
     protected $primaryKey     = 'id';
     protected $returnType     = 'array';
@@ -57,13 +60,13 @@ class PemesananModel extends Model
                 [(string) $idPengguna]
             );
 
-            // Batasi jumlah tiket E-Pass aktif yang dapat dibuat satu akun dalam sehari
+            // Batasi jumlah reservasi aktif yang dapat dibuat satu akun dalam sehari
             $batasHarian        = $this->ambilBatasEpassHarian();
             $jumlahAktifHariIni = $this->hitungEpassAktifHariIni($idPengguna);
             if ($jumlahAktifHariIni >= $batasHarian) {
                 throw new OverflowException(
                     'Batas maksimal ' . $batasHarian
-                    . ' tiket E-Pass aktif per akun dalam sehari telah tercapai. Batalkan tiket aktif atau coba lagi besok.'
+                    . ' reservasi aktif per akun dalam sehari telah tercapai. Batalkan reservasi aktif atau coba lagi besok.'
                 );
             }
 
@@ -103,7 +106,7 @@ class PemesananModel extends Model
                 'tanggal_kunjungan' => $tanggalKunjungan,
                 'jumlah_pengunjung' => $jumlahPengunjung,
                 'total_harga'       => $totalHarga,
-                'status'            => 'menunggu',
+                'status'            => self::STATUS_AKTIF,
             ];
 
             $berhasilSimpan = $this->insert($dataPemesananBaru, false);
@@ -122,7 +125,7 @@ class PemesananModel extends Model
                 return $ringkasanBaru;
             }
 
-            return self::lengkapiStatusEpass($dataPemesananBaru);
+            return self::lengkapiStatusReservasi($dataPemesananBaru);
         } catch (Throwable $kesalahan) {
             // Rollback otomatis sehingga tidak ada data setengah tersimpan
             $this->db->transRollback();
@@ -131,45 +134,40 @@ class PemesananModel extends Model
     }
 
     /**
-     * Mengubah status pemesanan melalui Stored Procedure sp_verifikasi_pemesanan()
-     * di dalam transaksi ACID PostgreSQL.
+     * Membatalkan reservasi aktif milik member dengan menghapus baris melalui Stored Procedure
+     * sp_batalkan_pemesanan_member() di dalam transaksi ACID PostgreSQL.
      *
      * @return array<string, mixed>|null
      */
-    public function ubahStatusDenganProsedur(int $idPemesanan, string $statusBaru): ?array
+    public function batalkanPemesananMemberDenganProsedur(int $idPemesanan, int $idPengguna): ?array
     {
-        if (! in_array($statusBaru, ['lunas', 'dibatalkan'], true)) {
-            throw new InvalidArgumentException('Status tujuan tidak valid.');
-        }
-
         $this->db->transBegin();
 
         try {
-            // Tahan kunci sampai CALL selesai agar pembatalan member juga ikut terserialisasi.
-            $pemesanan = $this->db->query(
-                'SELECT status, tanggal_kunjungan FROM pemesanan WHERE id = ? FOR UPDATE',
-                [$idPemesanan]
-            )->getRowArray();
-
-            if ($pemesanan === null) {
+            $ringkasan = $this->ambilSatuRingkasan($idPemesanan);
+            if ($ringkasan === null) {
                 $this->db->transRollback();
                 return null;
             }
-            if ($pemesanan['status'] !== 'menunggu') {
-                throw new DomainException('Pemesanan sudah diproses. Muat ulang daftar pemesanan.');
-            }
-            if (self::apakahTanggalKedaluwarsa((string) ($pemesanan['tanggal_kunjungan'] ?? ''))) {
-                throw new DomainException('E-Pass sudah kedaluwarsa karena melewati tanggal kunjungan.');
+
+            if ((int) ($ringkasan['id_pengguna'] ?? 0) !== $idPengguna) {
+                throw new DomainException('Anda tidak berhak membatalkan reservasi milik pengguna lain.');
             }
 
-            $berhasil = $this->db->query('CALL sp_verifikasi_pemesanan(?, ?)', [$idPemesanan, $statusBaru]);
+            if (self::apakahTanggalKadaluarsa((string) ($ringkasan['tanggal_kunjungan'] ?? ''))) {
+                throw new DomainException('Reservasi sudah kadaluarsa karena melewati tanggal kunjungan dan tidak dapat dibatalkan.');
+            }
+
+            $berhasil = $this->db->query(
+                'CALL sp_batalkan_pemesanan_member(?, ?)',
+                [$idPemesanan, $idPengguna]
+            );
             if (! $berhasil || ! $this->db->transStatus()) {
-                throw new RuntimeException('Gagal menjalankan prosedur verifikasi pemesanan.');
+                throw new RuntimeException('Gagal menjalankan prosedur pembatalan reservasi.');
             }
 
-            $ringkasan = $this->ambilSatuRingkasan($idPemesanan);
             if (! $this->db->transCommit()) {
-                throw new RuntimeException('Gagal menyimpan status pemesanan.');
+                throw new RuntimeException('Gagal menyimpan pembatalan reservasi.');
             }
 
             return $ringkasan;
@@ -198,7 +196,7 @@ class PemesananModel extends Model
         $hariIniWib      = self::tanggalHariIniWib();
 
         foreach ($daftarPemesanan as $indeks => $dataPemesanan) {
-            $daftarPemesanan[$indeks] = self::lengkapiStatusEpass($dataPemesanan, $hariIniWib);
+            $daftarPemesanan[$indeks] = self::lengkapiStatusReservasi($dataPemesanan, $hariIniWib);
         }
 
         return $daftarPemesanan;
@@ -220,7 +218,7 @@ class PemesananModel extends Model
             return null;
         }
 
-        return self::lengkapiStatusEpass($baris);
+        return self::lengkapiStatusReservasi($baris);
     }
 
     /**
@@ -239,7 +237,7 @@ class PemesananModel extends Model
             return null;
         }
 
-        return self::lengkapiStatusEpass($baris);
+        return self::lengkapiStatusReservasi($baris);
     }
 
     /**
@@ -253,7 +251,7 @@ class PemesananModel extends Model
     /**
      * Memeriksa apakah tanggal kunjungan sudah terlewat dari hari ini (WIB).
      */
-    public static function apakahTanggalKedaluwarsa(?string $tanggalKunjungan, ?string $tanggalAcuanWib = null): bool
+    public static function apakahTanggalKadaluarsa(?string $tanggalKunjungan, ?string $tanggalAcuanWib = null): bool
     {
         $tanggalBersih = substr(trim((string) $tanggalKunjungan), 0, 10);
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalBersih) !== 1) {
@@ -266,49 +264,39 @@ class PemesananModel extends Model
     }
 
     /**
-     * Menghitung status E-Pass otomatis berbasis tanggal kunjungan tanpa cron job.
-     * Hari ini <= tanggal kunjungan menjadi Aktif / Bayar di Loket; melewati tanggal kunjungan menjadi Kedaluwarsa.
+     * Menentukan kode status reservasi tunggal: 'aktif' jika hari ini <= tanggal kunjungan, selain itu 'kadaluarsa'.
+     */
+    public static function tentukanStatusReservasi(?string $tanggalKunjungan, ?string $tanggalAcuanWib = null): string
+    {
+        if (self::apakahTanggalKadaluarsa($tanggalKunjungan, $tanggalAcuanWib)) {
+            return self::STATUS_KADALUARSA;
+        }
+
+        return self::STATUS_AKTIF;
+    }
+
+    /**
+     * Menghitung dan menyamakan status reservasi ('aktif' atau 'kadaluarsa') secara konsisten.
      *
      * @param array<string, mixed> $dataPemesanan
      * @return array<string, mixed>
      */
-    public static function lengkapiStatusEpass(array $dataPemesanan, ?string $tanggalAcuanWib = null): array
+    public static function lengkapiStatusReservasi(array $dataPemesanan, ?string $tanggalAcuanWib = null): array
     {
-        $statusAsli       = (string) ($dataPemesanan['status'] ?? 'menunggu');
         $tanggalKunjungan = (string) ($dataPemesanan['tanggal_kunjungan'] ?? '');
+        $status           = self::tentukanStatusReservasi($tanggalKunjungan, $tanggalAcuanWib);
+        $apakahKadaluarsa = ($status === self::STATUS_KADALUARSA);
 
-        if ($statusAsli === 'dibatalkan') {
-            $statusEpass          = 'dibatalkan';
-            $labelStatusEpass     = 'Dibatalkan';
-            $apakahKedaluwarsa    = false;
-            $apakahBisaDibatalkan = false;
-        } elseif ($statusAsli === 'lunas') {
-            $statusEpass          = 'lunas';
-            $labelStatusEpass     = 'Terverifikasi · Lunas';
-            $apakahKedaluwarsa    = false;
-            $apakahBisaDibatalkan = false;
-        } elseif (self::apakahTanggalKedaluwarsa($tanggalKunjungan, $tanggalAcuanWib)) {
-            $statusEpass          = 'kedaluwarsa';
-            $labelStatusEpass     = 'Kedaluwarsa';
-            $apakahKedaluwarsa    = true;
-            $apakahBisaDibatalkan = false;
-        } else {
-            $statusEpass          = 'aktif';
-            $labelStatusEpass     = 'Aktif / Bayar di Loket';
-            $apakahKedaluwarsa    = false;
-            $apakahBisaDibatalkan = true;
-        }
-
-        $dataPemesanan['status_epass']           = $statusEpass;
-        $dataPemesanan['label_status_epass']     = $labelStatusEpass;
-        $dataPemesanan['apakah_kedaluwarsa']     = $apakahKedaluwarsa;
-        $dataPemesanan['apakah_bisa_dibatalkan'] = $apakahBisaDibatalkan;
+        $dataPemesanan['status']                 = $status;
+        $dataPemesanan['label_status']           = $apakahKadaluarsa ? 'Kadaluarsa' : 'Aktif';
+        $dataPemesanan['apakah_kadaluarsa']      = $apakahKadaluarsa;
+        $dataPemesanan['apakah_bisa_dibatalkan'] = ! $apakahKadaluarsa;
 
         return $dataPemesanan;
     }
 
     /**
-     * Mengambil batas maksimal tiket E-Pass aktif per akun dalam sehari dari konfigurasi env.
+     * Mengambil batas maksimal tiket aktif per akun dalam sehari dari konfigurasi env.
      */
     public function ambilBatasEpassHarian(): int
     {
@@ -318,7 +306,7 @@ class PemesananModel extends Model
     }
 
     /**
-     * Menghitung jumlah tiket E-Pass aktif yang dibuat oleh pengguna pada hari ini.
+     * Menghitung jumlah reservasi aktif yang dibuat oleh pengguna pada hari ini.
      */
     public function hitungEpassAktifHariIni(int $idPengguna): int
     {
@@ -332,7 +320,6 @@ class PemesananModel extends Model
 
         return (int) $this->db->table('pemesanan')
             ->where('id_pengguna', $idPengguna)
-            ->where('status !=', 'dibatalkan')
             ->where('tanggal_kunjungan >=', $tanggalHariWib)
             ->where('dibuat_pada >=', $awalHariSistem)
             ->where('dibuat_pada <', $awalBesokSistem)

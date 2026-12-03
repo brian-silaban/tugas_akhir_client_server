@@ -73,7 +73,6 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], function ($rout
         $routes->get('admin/statistik', 'AdminApiController::statistik');
         $routes->get('admin/pemesanan', 'AdminApiController::daftarPemesanan');
         $routes->get('admin/ulasan', 'AdminApiController::daftarUlasan');
-        $routes->patch('pemesanan/(:num)/status', 'AdminApiController::ubahStatusPemesanan/$1');
         $routes->delete('ulasan/(:num)', 'AdminApiController::hapusUlasan/$1');
 
         $routes->get('admin/destinasi/(:num)', 'DestinasiAdminApiController::show/$1');

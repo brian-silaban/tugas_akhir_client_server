@@ -52,3 +52,33 @@ if (! function_exists('ambilTeksJamOperasional')) {
         return 'Informasi jam operasional belum tersedia';
     }
 }
+
+if (! function_exists('tentukanStatusReservasi')) {
+    /**
+     * Satu sumber kebenaran status reservasi di seluruh tampilan frontend.
+     * Hanya mengembalikan 'aktif' atau 'kadaluarsa' berdasarkan tanggal kunjungan WIB.
+     *
+     * @param array<string, mixed> $reservasi
+     * @return array{kode: string, label: string, apakah_aktif: bool}
+     */
+    function tentukanStatusReservasi(array $reservasi): array
+    {
+        $statusMentah = strtolower(trim((string) ($reservasi['status'] ?? '')));
+        if ($statusMentah !== 'aktif' && $statusMentah !== 'kadaluarsa') {
+            $hariIniWib       = (new \DateTimeImmutable('today', new \DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
+            $tanggalKunjungan = substr(trim((string) ($reservasi['tanggal_kunjungan'] ?? '')), 0, 10);
+            $lewatTanggal     = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalKunjungan) === 1
+                && $hariIniWib > $tanggalKunjungan;
+
+            $statusMentah = $lewatTanggal ? 'kadaluarsa' : 'aktif';
+        }
+
+        $apakahAktif = ($statusMentah === 'aktif');
+
+        return [
+            'kode'         => $statusMentah,
+            'label'        => $apakahAktif ? 'Aktif' : 'Kadaluarsa',
+            'apakah_aktif' => $apakahAktif,
+        ];
+    }
+}

@@ -79,41 +79,42 @@ Pada halaman **`/destinasi/{slug}`**, gulir ke seksi **"Layanan Mitra Sekitar ..
 
 ---
 
-## 5. Pemesanan Tiket E-Pass Acak & Uji Rate Limiting Harian
+## 5. Pemesanan Tiket Acak, Uji Rate Limiting Harian & Panel Data Reservasi Admin
 
-1. **Buat Pemesanan E-Pass (`POST /pemesanan/buat` → `POST /api/v1/pemesanan`)**:
-   - Pada *sticky card* kanan di halaman detail destinasi, pilih tanggal kunjungan hari ini/mendatang dan jumlah pengunjung, lalu klik **Pesan Tiket Kunjungan**.
+1. **Buat Pemesanan (`POST /pemesanan/buat` → `POST /api/v1/pemesanan`)**:
+   - Pada *sticky card* kanan di halaman detail destinasi berbayar, pilih tanggal kunjungan hari ini/mendatang dan jumlah pengunjung, lalu klik **Pesan Tiket Kunjungan**.
    - Sistem langsung mengarahkan ke halaman **`/pemesanan/etiket/{id}`** dengan:
      - **Kode tiket acak unik** (`JSM-XXXXX-XXXX`) hasil *Stored Function* `fn_buat_kode_pemesanan`.
-     - Status awal **"Aktif / Bayar di Loket"**.
-     - **QR Code verifikasi loket** beserta keterangan tepat di bawahnya:
-       > *"Tunjukkan e-pass ini di loket saat membayar. Tiket otomatis hangus jika melewati tanggal kunjungan."*
-2. **Uji Batas Order E-Pass Harian (*Rate Limiting*)**:
-   - Batas default adalah **3 tiket E-Pass aktif per akun dalam sehari** (`JEJAKSUMUT_BATAS_EPASS_HARIAN=3`).
-   - Lakukan pemesanan tiket hingga mencapai batas (3 tiket aktif hari ini), lalu coba buat **pesanan ke-4**.
+     - Status otomatis **"Aktif"** (hanya ada 2 status: `Aktif` dan `Kadaluarsa`).
+2. **Uji Batas Order Harian (*Rate Limiting*)**:
+   - Batas default adalah **3 reservasi aktif per akun dalam sehari** (`JEJAKSUMUT_BATAS_EPASS_HARIAN=3`).
+   - Lakukan pemesanan tiket hingga mencapai batas (3 reservasi hari ini), lalu coba buat **pesanan ke-4**.
    - Backend akan menolak dengan **HTTP `429 Too Many Requests`** dan frontend menampilkan pesan peringatan yang jelas:
-     *"Batas maksimal 3 tiket E-Pass aktif per akun dalam sehari telah tercapai. Batalkan tiket aktif atau coba lagi besok."*
-   - (Opsional) Batalkan salah satu tiket aktif agar kuota kembali tersedia, menunjukkan transaksi ACID & *Stored Procedure* `sp_verifikasi_pemesanan`.
+     *"Batas maksimal 3 reservasi aktif per akun dalam sehari telah tercapai. Batalkan reservasi aktif atau coba lagi besok."*
+   - (Opsional) Batalkan salah satu tiket aktif agar kuota kembali tersedia, menunjukkan transaksi ACID & *Stored Procedure* `sp_batalkan_pemesanan_member`.
+3. **Panel Admin — Data Reservasi (Read-Only)**:
+   - Buka `/admin` → kartu **Data Reservasi / Minat Kunjungan** hanya menampilkan informasi total, aktif, dan kadaluarsa (tanpa kartu E-Pass Aktif, tanpa nominal uang, dan tanpa link redirect).
+   - Klik baris reservasi untuk membuka **Modal Detail Informasi** (atau gunakan pencarian, filter `Semua / Aktif / Kadaluarsa`, dan pengurutan di menu **Data Reservasi**).
 
 ---
 
-## 6. Simulasi Status Kedaluwarsa E-Pass
+## 6. Simulasi Status Kadaluarsa Otomatis
 
-Sistem mengevaluasi status E-Pass secara otomatis berdasarkan tanggal kunjungan (`Asia/Jakarta` / WIB) tanpa perlu cron job:
-- `hari ini <= tanggal_kunjungan` → **Aktif / Bayar di Loket**
-- `hari ini > tanggal_kunjungan` → **Kedaluwarsa**
+Sistem mengevaluasi status reservasi secara otomatis berdasarkan tanggal kunjungan (`Asia/Jakarta` / WIB) via `fn_status_reservasi(DATE)` dan `PemesananModel::tentukanStatusReservasi()` tanpa perlu cron job:
+- `hari ini <= tanggal_kunjungan` → **Aktif**
+- `hari ini > tanggal_kunjungan` → **Kadaluarsa**
 
 **Cara Simulasi Saat Demo**:
-1. Ambil ID atau `kode_pemesanan` salah satu tiket berstatus `menunggu`.
+1. Ambil ID atau `kode_pemesanan` salah satu reservasi berstatus `aktif`.
 2. Ubah `tanggal_kunjungan` baris tersebut menjadi tanggal kemarin langsung di PostgreSQL:
    ```sql
    UPDATE pemesanan
    SET tanggal_kunjungan = CURRENT_DATE - INTERVAL '1 day'
    WHERE kode_pemesanan = 'JSM-XXXXX-XXXX';
    ```
-3. Muat ulang halaman **`/pemesanan`** dan **`/pemesanan/etiket/{id}`**:
-   - Status otomatis berubah menjadi **Kedaluwarsa**.
-   - QR Code menjadi redup (*nonaktif*), label berubah menjadi **Kedaluwarsa**, tombol *Batalkan Tiket* disembunyikan, dan muncul ajakan **Pesan Ulang Destinasi**.
+3. Muat ulang halaman **`/pemesanan`**, **`/pemesanan/etiket/{id}`**, dan **`/admin/pemesanan`**:
+   - Status otomatis berubah menjadi **Kadaluarsa** secara konsisten di daftar, detail, dan filter.
+   - QR Code menjadi redup (*nonaktif*), tombol *Batalkan Tiket* disembunyikan, dan muncul ajakan **Pesan Ulang Destinasi**.
 
 ---
 

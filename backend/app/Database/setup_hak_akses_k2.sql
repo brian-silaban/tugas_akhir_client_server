@@ -40,8 +40,7 @@ REVOKE ALL PRIVILEGES ON ALL PROCEDURES IN SCHEMA public FROM jejaksumut_app_pub
 -- A. ROLE 1: jejaksumut_app_publik (Aplikasi Client 1 — Pengunjung & Member)
 --    - Hanya READ (SELECT) pada data master wisata & view.
 --    - Tidak dapat mengubah/menghapus destinasi, kategori, atau kabupaten_kota.
---    - Tidak memiliki hak DELETE pada tabel pemesanan (pembatalan memakai UPDATE status)
---      demi menjaga jejak audit transaksi.
+--    - Pembatalan reservasi aktif milik sendiri lewat Stored Procedure sp_batalkan_pemesanan_member.
 --    - Pembaruan rata_rating destinasi tetap berjalan aman lewat trigger SECURITY DEFINER.
 -- ============================================================================
 GRANT SELECT ON
@@ -56,7 +55,7 @@ GRANT SELECT ON
 TO jejaksumut_app_publik;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON pengguna, ulasan, favorit TO jejaksumut_app_publik;
-GRANT SELECT, INSERT, UPDATE ON pemesanan TO jejaksumut_app_publik;
+GRANT SELECT, INSERT ON pemesanan TO jejaksumut_app_publik;
 
 GRANT USAGE, SELECT ON SEQUENCE
     pengguna_id_seq,
@@ -67,16 +66,17 @@ TO jejaksumut_app_publik;
 
 GRANT EXECUTE ON FUNCTION fn_kunci_destinasi_pemesanan(INTEGER) TO jejaksumut_app_publik;
 GRANT EXECUTE ON FUNCTION fn_buat_kode_pemesanan(DATE) TO jejaksumut_app_publik;
-GRANT EXECUTE ON PROCEDURE sp_verifikasi_pemesanan(INTEGER, VARCHAR) TO jejaksumut_app_publik;
+GRANT EXECUTE ON FUNCTION fn_status_reservasi(DATE) TO jejaksumut_app_publik;
+GRANT EXECUTE ON PROCEDURE sp_batalkan_pemesanan_member(INTEGER, INTEGER) TO jejaksumut_app_publik;
 
 -- ============================================================================
 -- B. ROLE 2: jejaksumut_app_admin (Aplikasi Client 2 — Panel Admin Pengelola)
 --    - CRUD penuh pada data master wisata (kategori, destinasi, fasilitas, galeri).
---    - Verifikasi pemesanan (SELECT, UPDATE) lewat Stored Procedure sp_verifikasi_pemesanan.
+--    - Hanya baca (SELECT) pada data reservasi / minat kunjungan (read-only).
 --    - Moderasi ulasan spam (SELECT, DELETE).
 --    - Tetap TIDAK memiliki hak DDL (DROP, ALTER, TRUNCATE).
 -- ============================================================================
-GRANT SELECT ON kabupaten_kota, pengguna, v_wisata_lengkap, v_ringkasan_pemesanan TO jejaksumut_app_admin;
+GRANT SELECT ON kabupaten_kota, pengguna, pemesanan, v_wisata_lengkap, v_ringkasan_pemesanan TO jejaksumut_app_admin;
 GRANT SELECT, INSERT, UPDATE, DELETE ON
     kategori,
     destinasi,
@@ -85,7 +85,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     galeri_destinasi
 TO jejaksumut_app_admin;
 
-GRANT SELECT, UPDATE ON pemesanan TO jejaksumut_app_admin;
 GRANT SELECT, DELETE ON ulasan TO jejaksumut_app_admin;
 
 GRANT USAGE, SELECT ON SEQUENCE
@@ -95,7 +94,7 @@ GRANT USAGE, SELECT ON SEQUENCE
     galeri_destinasi_id_seq
 TO jejaksumut_app_admin;
 
-GRANT EXECUTE ON PROCEDURE sp_verifikasi_pemesanan(INTEGER, VARCHAR) TO jejaksumut_app_admin;
+GRANT EXECUTE ON FUNCTION fn_status_reservasi(DATE) TO jejaksumut_app_admin;
 
 -- ============================================================================
 -- C. ROLE 3: jejaksumut_mitra_readonly (Akses Read-Only Katalog Publik)
