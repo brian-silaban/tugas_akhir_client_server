@@ -100,7 +100,6 @@ $konfigurasiHybrid = [
                     <option value="50">Dalam 50 km</option>
                     <option value="semua">Semua Wilayah</option>
                 </select>
-                <span class="hidden sm:inline text-xs text-on-surface-variant/90">Gulir/cubit peta untuk zoom</span>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
@@ -116,13 +115,16 @@ $konfigurasiHybrid = [
         </div>
 
         <div
-            id="kanvas-peta-hybrid"
+            id="map"
             tabindex="0"
             class="w-full h-80 sm:h-96 rounded-xl overflow-hidden border border-surface-variant/60 bg-surface-container relative z-0 touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             role="region"
             aria-label="Peta interaktif destinasi dan layanan mitra"
         ></div>
 
+        <p id="petunjuk-zoom-mitra" hidden class="mt-2 text-xs text-on-surface-variant">
+            Perbesar peta untuk melihat pin layanan mitra.
+        </p>
         <p id="status-peta-hybrid" class="hidden mt-2.5 text-xs text-on-surface-variant flex items-center gap-1.5"></p>
     </div>
 
