@@ -229,7 +229,7 @@ class LayananApiMitra
         $infoMitra     = $this->konfigurasiMitra[$kodeMitra];
         $kotaAsli      = trim($kota) !== '' ? trim($kota) : 'Sumatera Utara';
         $kotaPencarian = $this->bersihkanNamaKota($kotaAsli);
-        $batasAman     = max(1, min(12, $batasItem));
+        $batasAman     = max(1, min(20, $batasItem));
 
         // Bangun kunci cache unik per mitra, kota, batas item, dan koordinat (2 desimal)
         $kunciKoordinat = '';
@@ -849,6 +849,18 @@ class LayananApiMitra
             }
         }
 
+        // 4. Lengkapi dengan simpul transportasi nyata terdekat (Terminal/Stasiun/Bandara) agar tersebar rapi di peta
+        if (count($daftarKartu) < $batasItem) {
+            $daftarKartu = $this->lengkapiSimpulTransportasiSekitar(
+                $daftarKartu,
+                $lokasiSumut,
+                $wisataLat,
+                $wisataLng,
+                $kotaPencarian,
+                $batasItem
+            );
+        }
+
         if ($daftarKartu === []) {
             return [
                 'berhasil'        => false,
@@ -955,6 +967,103 @@ class LayananApiMitra
                 'foto'            => $this->ambilFotoBawaanMitra('transportasi'),
                 'url_eksternal'   => null,
             ];
+        }
+
+        return $daftarKartu;
+    }
+
+    /**
+     * Melengkapi kartu transportasi dengan simpul nyata (Terminal/Stasiun/Bandara) terdekat
+     * tanpa duplikasi koordinat agar radius layanan peta menampilkan sebaran titik transportasi.
+     *
+     * @param list<array<string, mixed>> $daftarKartu
+     * @param list<array<string, mixed>> $lokasiSumut
+     * @return list<array<string, mixed>>
+     */
+    private function lengkapiSimpulTransportasiSekitar(
+        array $daftarKartu,
+        array $lokasiSumut,
+        float $wisataLat,
+        float $wisataLng,
+        string $kotaPencarian,
+        int $batasItem
+    ): array {
+        $koordinatTerpakai = [];
+        $namaTerpakai      = [];
+
+        foreach ($daftarKartu as $kartuAda) {
+            $namaTerpakai[strtolower(trim((string) ($kartuAda['nama'] ?? '')))] = true;
+            if (isset($kartuAda['latitude'], $kartuAda['longitude'])
+                && is_numeric($kartuAda['latitude'])
+                && is_numeric($kartuAda['longitude'])
+            ) {
+                $kunciTitik                    = number_format((float) $kartuAda['latitude'], 4, '.', '')
+                    . ',' . number_format((float) $kartuAda['longitude'], 4, '.', '');
+                $koordinatTerpakai[$kunciTitik] = true;
+            }
+        }
+
+        $kandidatSimpul = [];
+        foreach ($lokasiSumut as $simpul) {
+            $koordinatSimpul = $this->validasiKoordinat($simpul['latitude'] ?? null, $simpul['longitude'] ?? null);
+            if ($koordinatSimpul === null) {
+                continue;
+            }
+
+            $jarakKm = $this->hitungJarakKm($wisataLat, $wisataLng, $koordinatSimpul[0], $koordinatSimpul[1]);
+            $kandidatSimpul[] = [
+                'simpul'    => $simpul,
+                'koordinat' => $koordinatSimpul,
+                'jarak_km'  => $jarakKm,
+            ];
+        }
+
+        usort($kandidatSimpul, static function (array $barisA, array $barisB): int {
+            return $barisA['jarak_km'] <=> $barisB['jarak_km'];
+        });
+
+        foreach ($kandidatSimpul as $kandidat) {
+            if (count($daftarKartu) >= $batasItem) {
+                break;
+            }
+
+            $simpul          = $kandidat['simpul'];
+            $koordinatSimpul = $kandidat['koordinat'];
+            $namaSimpul      = trim((string) ($simpul['nama_lokasi'] ?? 'Simpul Transportasi'));
+            $kunciNama       = strtolower($namaSimpul);
+            $kunciTitik      = number_format($koordinatSimpul[0], 4, '.', '')
+                . ',' . number_format($koordinatSimpul[1], 4, '.', '');
+
+            if (isset($namaTerpakai[$kunciNama]) || isset($koordinatTerpakai[$kunciTitik])) {
+                continue;
+            }
+
+            $jenisSimpul  = trim((string) ($simpul['jenis'] ?? 'Simpul Transportasi'));
+            $alamatSimpul = trim((string) ($simpul['alamat'] ?? $namaSimpul));
+
+            $daftarKartu[] = [
+                'nama'            => $namaSimpul,
+                'sub_label'       => ucfirst(strtolower($jenisSimpul)),
+                'kota'            => trim((string) ($simpul['kota'] ?? $kotaPencarian)),
+                'alamat'          => $alamatSimpul,
+                'latitude'        => $koordinatSimpul[0],
+                'longitude'       => $koordinatSimpul[1],
+                'koordinat_valid' => true,
+                'jarak_km'        => $kandidat['jarak_km'],
+                'harga'           => 0,
+                'satuan_harga'    => '',
+                'label_tarif'     => 'Titik Simpul',
+                'teks_harga_khusus' => 'Cek Tarif Rute di Atas',
+                'rating'          => 4.7,
+                'jumlah_ulasan'   => 24,
+                'kontak'          => 'Simpul resmi REST API Transportasi (' . number_format($kandidat['jarak_km'], 1, ',', '.') . ' km)',
+                'deskripsi'       => 'Titik naik/turun ' . $namaSimpul . ' yang terhubung dengan layanan rute antar-kota Sumatera Utara.',
+                'foto'            => $this->ambilFotoBawaanMitra('transportasi'),
+                'url_eksternal'   => null,
+            ];
+
+            $namaTerpakai[$kunciNama]       = true;
+            $koordinatTerpakai[$kunciTitik] = true;
         }
 
         return $daftarKartu;
@@ -1210,55 +1319,32 @@ class LayananApiMitra
 
         [$wisataLat, $wisataLng] = $this->tentukanKoordinatWisata($konteksDestinasi, [], $kotaPencarian);
 
-        // Jika destinasi berada di kecamatan Medan yang dikenal Singgah Medan, utamakan filter kecamatan
+        // Ambil daftar 30 hotel lengkap agar hotel terdekat lintas kecamatan tetap terbaca oleh filter radius peta
         $daftarHotelMentah = [];
         $waktuResponMs     = 0;
-        $alamatGabungan    = strtolower(
-            trim((string) ($konteksDestinasi['alamat'] ?? '')) . ' ' . $kotaPencarian
-        );
-        $kecamatanCocok    = $this->deteksiKecamatanMedan($alamatGabungan);
+        $kunciCache        = 'jejaksumut_singgah_medan_hotels_30_v1';
+        $cacheHotels       = $this->ambilDariCacheSingkat($kunciCache);
 
-        if ($kecamatanCocok !== null) {
-            $urlKecamatan  = $baseUrl . '/hotels?' . http_build_query([
-                'kecamatan' => $kecamatanCocok,
-                'limit'     => 12,
-                'page'      => 1,
-            ]);
-            $hasilKec      = $this->panggilEndpointMitra($urlKecamatan, $apiKey, $batasTimeout);
-            $waktuResponMs = max($waktuResponMs, (int) $hasilKec['waktu_respon_ms']);
+        if (is_array($cacheHotels) && $cacheHotels !== []) {
+            $daftarHotelMentah = $cacheHotels;
+            $waktuResponMs     = 1;
+        } else {
+            $hasilHotels   = $this->panggilEndpointMitra($urlTujuan, $apiKey, $batasTimeout);
+            $waktuResponMs = max($waktuResponMs, (int) $hasilHotels['waktu_respon_ms']);
 
-            if ($hasilKec['berhasil']) {
-                $daftarHotelMentah = $this->ekstrakDaftarItemApi($hasilKec['isi']);
-                $urlTujuan         = $urlKecamatan;
+            if (! $hasilHotels['berhasil']) {
+                return [
+                    'berhasil'        => false,
+                    'url_tujuan'      => $urlTujuan,
+                    'status_kode'     => $hasilHotels['status_kode'],
+                    'waktu_respon_ms' => $waktuResponMs,
+                    'alasan_fallback' => $hasilHotels['pesan_error'] ?? 'Gagal mengambil data hotel dari Singgah Medan.',
+                ];
             }
-        }
 
-        // Ambil daftar 30 hotel dari cache singkat atau API bila filter kecamatan belum menghasilkan data
-        if ($daftarHotelMentah === []) {
-            $kunciCache   = 'jejaksumut_singgah_medan_hotels_30_v1';
-            $cacheHotels  = $this->ambilDariCacheSingkat($kunciCache);
-
-            if (is_array($cacheHotels) && $cacheHotels !== []) {
-                $daftarHotelMentah = $cacheHotels;
-                $waktuResponMs     = max($waktuResponMs, 1);
-            } else {
-                $hasilHotels   = $this->panggilEndpointMitra($urlTujuan, $apiKey, $batasTimeout);
-                $waktuResponMs = max($waktuResponMs, (int) $hasilHotels['waktu_respon_ms']);
-
-                if (! $hasilHotels['berhasil']) {
-                    return [
-                        'berhasil'        => false,
-                        'url_tujuan'      => $urlTujuan,
-                        'status_kode'     => $hasilHotels['status_kode'],
-                        'waktu_respon_ms' => $waktuResponMs,
-                        'alasan_fallback' => $hasilHotels['pesan_error'] ?? 'Gagal mengambil data hotel dari Singgah Medan.',
-                    ];
-                }
-
-                $daftarHotelMentah = $this->ekstrakDaftarItemApi($hasilHotels['isi']);
-                if ($daftarHotelMentah !== []) {
-                    $this->simpanKeCacheSingkat($kunciCache, $daftarHotelMentah, 300);
-                }
+            $daftarHotelMentah = $this->ekstrakDaftarItemApi($hasilHotels['isi']);
+            if ($daftarHotelMentah !== []) {
+                $this->simpanKeCacheSingkat($kunciCache, $daftarHotelMentah, 300);
             }
         }
 
@@ -1553,11 +1639,11 @@ class LayananApiMitra
         $pesanErrorTerakhir   = null;
         $modeTransit          = false;
 
-        // 1. Untuk destinasi di wilayah Medan & sekitarnya, cari kuliner terdekat dari titik GPS
+        // 1. Untuk destinasi di wilayah Medan & sekitarnya, cari kuliner hingga radius 50 km agar semua pin terbaca
         if ($apakahAreaMedan) {
             $kunciLat   = str_replace(['-', '.'], ['m', 'd'], number_format($wisataLat, 3, '.', ''));
             $kunciLng   = str_replace(['-', '.'], ['m', 'd'], number_format($wisataLng, 3, '.', ''));
-            $kunciCache = 'jejaksumut_kuliner_terdekat_' . $kunciLat . '_' . $kunciLng . '_' . $batasItem;
+            $kunciCache = 'jejaksumut_kuliner_terdekat_r50_' . $kunciLat . '_' . $kunciLng . '_' . $batasItem;
             $dataCache  = $this->ambilDariCacheSingkat($kunciCache);
 
             if (is_array($dataCache) && $dataCache !== []) {
@@ -1565,37 +1651,34 @@ class LayananApiMitra
                 $statusKode           = 200;
                 $waktuResponMs        = 1;
             } else {
-                foreach ([5, 20] as $radiusKm) {
-                    $urlTerdekat   = $baseUrl . '/restoran/terdekat?' . http_build_query([
-                        'lat'    => $wisataLat,
-                        'lng'    => $wisataLng,
-                        'radius' => $radiusKm,
-                        'limit'  => $batasItem,
-                    ]);
-                    $urlTujuan     = $urlTerdekat;
-                    $hasilTerdekat = $this->panggilEndpointMitra($urlTerdekat, $apiKey, $batasTimeout);
-                    $statusKode    = (int) $hasilTerdekat['status_kode'];
-                    $waktuResponMs = max($waktuResponMs, (int) $hasilTerdekat['waktu_respon_ms']);
+                $urlTerdekat   = $baseUrl . '/restoran/terdekat?' . http_build_query([
+                    'lat'    => $wisataLat,
+                    'lng'    => $wisataLng,
+                    'radius' => 50,
+                    'limit'  => $batasItem,
+                ]);
+                $urlTujuan     = $urlTerdekat;
+                $hasilTerdekat = $this->panggilEndpointMitra($urlTerdekat, $apiKey, $batasTimeout);
+                $statusKode    = (int) $hasilTerdekat['status_kode'];
+                $waktuResponMs = max($waktuResponMs, (int) $hasilTerdekat['waktu_respon_ms']);
 
-                    if (! $hasilTerdekat['berhasil']) {
-                        $pesanErrorTerakhir = $hasilTerdekat['pesan_error'];
-                        break;
-                    }
-
+                if (! $hasilTerdekat['berhasil']) {
+                    $pesanErrorTerakhir = $hasilTerdekat['pesan_error'];
+                } else {
                     $daftarCoba = $this->ekstrakDaftarItemApi($hasilTerdekat['isi']);
                     if ($daftarCoba !== []) {
                         $daftarRestoranMentah = $daftarCoba;
                         $this->simpanKeCacheSingkat($kunciCache, $daftarRestoranMentah, 300);
-                        break;
                     }
                 }
             }
         }
 
-        // 2. Untuk destinasi luar Medan atau bila /terdekat kosong, tampilkan kuliner pilihan di Medan
-        if ($daftarRestoranMentah === [] && $pesanErrorTerakhir === null) {
+        // 2. Untuk destinasi luar Medan atau bila /terdekat kosong/gagal non-autentikasi, tampilkan kuliner pilihan di Medan
+        $gagalAutentikasi = in_array($statusKode, [401, 403], true);
+        if ($daftarRestoranMentah === [] && ! $gagalAutentikasi) {
             $modeTransit      = true;
-            $kunciCacheDaftar = 'jejaksumut_kuliner_medan_daftar_10_v1';
+            $kunciCacheDaftar = 'jejaksumut_kuliner_medan_daftar_20_v1';
             $cacheDaftar      = $this->ambilDariCacheSingkat($kunciCacheDaftar);
 
             if (is_array($cacheDaftar) && $cacheDaftar !== []) {
@@ -1603,7 +1686,7 @@ class LayananApiMitra
                 $statusKode           = 200;
                 $waktuResponMs        = max($waktuResponMs, 1);
             } else {
-                $urlDaftar   = $baseUrl . '/restoran?per_page=10&page=1';
+                $urlDaftar   = $baseUrl . '/restoran?per_page=20&page=1';
                 $urlTujuan   = $urlDaftar;
                 $hasilDaftar = $this->panggilEndpointMitra($urlDaftar, $apiKey, $batasTimeout);
                 $statusKode  = (int) $hasilDaftar['status_kode'];
@@ -2246,11 +2329,32 @@ class LayananApiMitra
         int $batasItem,
         ?array $konteksDestinasi = null
     ): array {
-        $klaster      = $this->tentukanKlasterWilayah($kotaPencarian);
-        $semuaData    = $this->daftarDataSimulasiPerKlaster();
-        $dataKlaster  = $semuaData[$klaster] ?? $semuaData['medan_sekitar'];
-        $daftarItem   = $dataKlaster[$kodeMitra] ?? [];
-        $infoMitra    = $this->konfigurasiMitra[$kodeMitra];
+        $klaster     = $this->tentukanKlasterWilayah($kotaPencarian);
+        $semuaData   = $this->daftarDataSimulasiPerKlaster();
+        $dataKlaster = $semuaData[$klaster] ?? $semuaData['medan_sekitar'];
+        $infoMitra   = $this->konfigurasiMitra[$kodeMitra];
+
+        // Gabungkan klaster utama terlebih dahulu lalu klaster Sumut lainnya agar filter radius bekerja penuh
+        $daftarItem   = [];
+        $namaTerpakai = [];
+        foreach ($dataKlaster[$kodeMitra] ?? [] as $itemUtama) {
+            $kunciNama                = strtolower(trim((string) ($itemUtama['nama'] ?? '')));
+            $namaTerpakai[$kunciNama] = true;
+            $daftarItem[]             = $itemUtama;
+        }
+        foreach ($semuaData as $namaKlaster => $isiKlaster) {
+            if ($namaKlaster === $klaster) {
+                continue;
+            }
+            foreach ($isiKlaster[$kodeMitra] ?? [] as $itemLain) {
+                $kunciNama = strtolower(trim((string) ($itemLain['nama'] ?? '')));
+                if ($kunciNama === '' || isset($namaTerpakai[$kunciNama])) {
+                    continue;
+                }
+                $namaTerpakai[$kunciNama] = true;
+                $daftarItem[]             = $itemLain;
+            }
+        }
 
         $koordinatWisata = null;
         if (is_array($konteksDestinasi)) {
@@ -2274,7 +2378,7 @@ class LayananApiMitra
                 'nama'            => $item['nama'],
                 'sub_label'       => $item['sub_label'],
                 'kota'            => $item['kota'] ?? $kotaPencarian,
-                'alamat'          => $item['alamat'] . ' (Area layanan sekitar ' . $kotaAsli . ')',
+                'alamat'          => $item['alamat'],
                 'latitude'        => $koordinatItem[0] ?? null,
                 'longitude'       => $koordinatItem[1] ?? null,
                 'koordinat_valid' => $koordinatItem !== null,

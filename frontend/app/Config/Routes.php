@@ -56,6 +56,7 @@ if ($modeClient === 'admin') {
 
     // --- Proxy API Mitra (Anggota 2) ---
     $routes->get('mitra/rekomendasi/(:segment)', 'MitraRekomendasiController::rekomendasi/$1');
+    $routes->get('mitra/rute', 'MitraRekomendasiController::rute');
     $routes->get('mitra/transportasi/lokasi', 'MitraTransportController::lokasi');
     $routes->get('mitra/transportasi/tarif', 'MitraTransportController::tarif');
 }

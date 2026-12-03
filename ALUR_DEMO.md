@@ -32,39 +32,34 @@ Dokumen ini berisi urutan lengkap demonstrasi aplikasi **JejakSumut** (*Jelajahi
 
 ---
 
-## 2. Eksplorasi Peta Interaktif Hybrid & Legenda Pin
+## 2. Eksplorasi Peta Interaktif Hybrid, Multi-Checkbox Filter & Radius Layanan
 
 Pada halaman **`/destinasi/{slug}`**, gulir ke seksi **"Layanan Mitra Sekitar ..."** (`#peta-hybrid-mitra`):
 
-1. **Zoom Awal, Event `zoomend` & Pin Destinasi**:
-   - Peta Leaflet otomatis memusat pada koordinat GPS destinasi utama pada **zoom level `13`** (jika koordinat destinasi tersedia), dan jarak ke setiap lokasi mitra dihitung otomatis dalam satuan `km` menggunakan `map.distance()`.
-   - Lakukan **zoom out** (`zoom < 13`): event `zoomend` otomatis menyembunyikan pin layanan mitra dan menampilkan info panduan di bawah peta; lakukan **zoom in** kembali (`zoom >= 13`) untuk memunculkan pin mitra secara otomatis.
-2. **Kotak Legenda Warna Pin**:
-   - Tunjukkan kotak **Keterangan Pin** di pojok kiri bawah peta yang memuat 5 indikator warna sesuai kesepakatan tim:
-     - **Hijau**: Wisata (Destinasi Utama)
-     - **Oranye**: Kuliner
-     - **Biru**: Penginapan
-     - **Ungu**: Transportasi
-     - **Kuning**: Tour Guide
-3. **Filter Radius & Fokus Destinasi**:
-   - Ubah dropdown **Radius Layanan** (`10 km`, `25 km`, `50 km`, `Semua Wilayah`) untuk menunjukkan pembaruan lingkaran radius dan penyaringan pin/kartu secara real-time.
-   - Klik **Fokus Destinasi** untuk mengembalikan kamera peta ke titik wisata utama.
+1. **Tampilan Pin Mitra Otomatis & Radius Layanan (Ala Google Maps)**:
+   - Seluruh pin layanan mitra yang masuk ke dalam radius langsung tampil di peta tanpa tersembunyi oleh batasan zoom, dengan jarak otomatis dihitung memakai `map.distance()`.
+   - Ubah dropdown **Radius Layanan** (`5 km`, `10 km`, `25 km`, `50 km`, `100 km`, `Semua Wilayah`) untuk menunjukkan penyaringan pin dan kartu layanan secara real-time beserta lingkaran jangkauan radius (jika radius `25 km` kosong saat halaman dimuat, sistem otomatis menyesuaikan ke radius terdekat yang memiliki layanan).
+2. **Kotak Checkbox Multi-Pilih**:
+   - Centang/hapus centang satu atau lebih kotak kategori (**Transportasi**, **Kuliner**, **Penginapan**, **Tour Guide**) atau klik **Pilih Semua / Hapus Semua** untuk membuktikan bahwa pin di peta dan daftar kartu di bawah langsung tersinkronisasi persis sesuai kategori yang dicentang.
+3. **Kotak Legenda Warna Pin & Fokus Destinasi**:
+   - Tunjukkan kotak **Keterangan Pin** di pojok kiri bawah peta: **Hijau** (Wisata), **Oranye** (Kuliner), **Biru** (Penginapan), **Ungu** (Transportasi), **Kuning** (Tour Guide).
+   - Klik **Fokus Destinasi** untuk mengembalikan kamera peta ke titik wisata utama dan membuka popup informasinya.
 
 ---
 
-## 3. Interaksi Hybrid (Kartu ↔ Pin) & Kartu Mini Popup WhatsApp
+## 3. Jalur Rute ke Mitra (OSRM) & Kartu Mini Popup Informatif
 
-1. **Sinkronisasi Dua Arah**:
-   - Klik salah satu **kartu layanan mitra** di bawah peta (atau tombol **Lihat di Peta**) → peta otomatis melakukan `flyTo` (zoom level `15`) ke titik lokasi tersebut, menyorot kartu, dan membuka popup pin.
-   - Klik **pin lain langsung di peta** → tab kategori layanan di bawah peta otomatis berpindah ke kategori pin tersebut dan kartu terkait ikut tersorot.
-2. **Anatomi Kartu Mini Popup**:
-   - Tunjukkan elemen di dalam popup Leaflet secara berurutan:
-     1. **Foto lokasi** (`110px`, `object-fit: cover`) dengan gambar cadangan otomatis bila URL kosong/rusak.
-     2. **Badge kategori + jarak otomatis (`km`)** dengan warna seragam sesuai warna pin.
-     3. **Judul lokasi** yang tebal dan jelas.
-     4. **Deskripsi singkat** maksimal 2 baris.
-     5. **Tombol "Chat WhatsApp"** hijau yang mengarah ke `https://wa.me/628...` (otomatis mengonversi awalan `08` pada field `kontak` menjadi `628`).
-   - *Tips demo cepat*: Pilih tab **Penyedia Tur Guide** (pin Kuning) untuk langsung mendemonstrasikan tombol **Chat WhatsApp** aktif yang mengonversi nomor `08...` menjadi `https://wa.me/628...`.
+1. **Sinkronisasi Dua Arah & Jalur Rute Jalan Raya**:
+   - Klik salah satu **kartu layanan mitra** (atau tombol **Lihat Jalur & Peta**) maupun **pin mitra langsung di peta**:
+     - Peta menggambar **jalur rute jalan raya** (OSRM melalui proxy `/mitra/rute`, atau garis putus-putus bila lintas perairan) dari lokasi wisata menuju mitra tersebut.
+     - Muncul bilah info rute di bawah peta dengan jarak tempuh (`km`), estimasi durasi perjalanan, tautan **Buka Navigasi Google Maps**, dan tombol **Tutup Jalur**.
+2. **Anatomi Kartu Mini Popup Informatif**:
+   - Tunjukkan elemen di dalam popup Leaflet:
+     1. **Foto lokasi** dengan gambar cadangan otomatis.
+     2. **Badge kategori + jarak (`km`)** + **rating bintang (`★`)**.
+     3. **Judul lokasi** dan **estimasi tarif/harga**.
+     4. **Metadata terstruktur**: alamat, jarak/estimasi waktu tempuh rute jalan, serta kontak/jadwal.
+     5. **Deskripsi singkat** (maks 2 baris) + tombol aksi **Chat WhatsApp** / **Lihat Layanan** dan **Rute Maps**.
 
 ---
 

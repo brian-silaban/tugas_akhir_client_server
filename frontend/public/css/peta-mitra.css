@@ -10,8 +10,8 @@
     padding: 0;
     border-radius: 16px;
     overflow: hidden;
-    width: 260px;
-    max-width: calc(100vw - 48px);
+    width: 286px;
+    max-width: calc(100vw - 44px);
     background-color: #ffffff;
     border: 1px solid rgba(190, 200, 202, 0.7);
     box-shadow: 0 14px 30px rgba(30, 27, 25, 0.16), 0 3px 10px rgba(30, 27, 25, 0.08);
@@ -21,8 +21,8 @@
 .leaflet-popup-content {
     margin: 0 !important;
     width: 100% !important;
-    min-width: 240px;
-    max-width: 270px;
+    min-width: 256px;
+    max-width: 300px;
     line-height: 1.4;
 }
 
@@ -69,14 +69,14 @@
 .popup-mitra-wadah-foto {
     position: relative;
     width: 100%;
-    height: 110px;
+    height: 115px;
     background-color: #f4ece8;
     overflow: hidden;
 }
 
 .popup-mitra-foto {
     width: 100%;
-    height: 110px;
+    height: 115px;
     object-fit: cover;
     display: block;
 }
@@ -86,6 +86,24 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+}
+
+.popup-mitra-header-baris {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.popup-mitra-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #1e1b19;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .popup-mitra-badge {
@@ -102,42 +120,93 @@
 }
 
 .popup-mitra-judul {
-    margin: 2px 0 0;
+    margin: 1px 0 0;
     font-size: 14px;
     font-weight: 700;
     line-height: 1.3;
     color: #1e1b19;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.popup-mitra-harga {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: #00545b;
+    font-variant-numeric: tabular-nums;
+}
+
+.popup-mitra-meta-daftar {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 7px 9px;
+    border-radius: 10px;
+    background-color: #faf7f4;
+    border: 1px solid rgba(214, 196, 187, 0.45);
+}
+
+.popup-mitra-meta-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: #3f494a;
+}
+
+.popup-mitra-meta-ikon {
+    font-size: 14px !important;
+    line-height: 1.25 !important;
+    color: #00545b;
+    flex-shrink: 0;
+}
+
+.popup-mitra-meta-teks {
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
     word-break: break-word;
 }
 
 .popup-mitra-deskripsi {
     margin: 0;
-    font-size: 12px;
+    font-size: 11.5px;
     line-height: 1.45;
-    color: #3f494a;
+    color: #574c47;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
 
-.popup-mitra-tombol-wa {
+.popup-mitra-aksi-grup {
     margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.popup-mitra-tombol-wa {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    width: 100%;
-    padding: 8px 12px;
+    gap: 5px;
+    flex: 1 1 auto;
+    padding: 8px 10px;
     border-radius: 10px;
     background-color: #16a34a;
     color: #ffffff !important;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
     text-decoration: none !important;
     border: none;
     cursor: pointer;
     box-sizing: border-box;
+    white-space: nowrap;
     transition: background-color 0.2s ease, transform 0.15s ease;
 }
 
@@ -152,6 +221,53 @@
 .popup-mitra-tombol-wa:focus-visible {
     outline: 2px solid #15803d;
     outline-offset: 2px;
+}
+
+.popup-mitra-tombol-primer {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex: 1 1 auto;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background-color: #00545b;
+    color: #ffffff !important;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: none !important;
+    border: none;
+    cursor: pointer;
+    box-sizing: border-box;
+    white-space: nowrap;
+    transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.popup-mitra-tombol-primer:hover {
+    background-color: #003e44;
+}
+
+.popup-mitra-tombol-rute {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background-color: #ffffff;
+    color: #00545b !important;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: none !important;
+    border: 1px solid rgba(0, 84, 91, 0.35);
+    box-sizing: border-box;
+    white-space: nowrap;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.popup-mitra-tombol-rute:hover {
+    background-color: #eef5f6;
+    border-color: #00545b;
 }
 
 .popup-mitra-tombol-sekunder {
@@ -266,7 +382,7 @@
 
 @media (max-width: 639px) {
     .leaflet-popup-content-wrapper {
-        width: 244px;
+        width: 256px;
     }
 
     .jejaksumut-legenda-peta {
@@ -281,4 +397,67 @@
         font-size: 10px;
         gap: 6px;
     }
+}
+
+/* =========================================================================
+   4. Kotak Checkbox Multi-Filter Layanan Mitra
+   ========================================================================= */
+.filter-mitra-kotak {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1.5px solid #dfd3cc;
+    background-color: #faf7f4;
+    color: #4b433f;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+}
+
+.filter-mitra-kotak:hover {
+    border-color: var(--warna-mitra, #00545b);
+    background-color: #ffffff;
+}
+
+.filter-mitra-kotak:focus-within {
+    outline: 2px solid #00545b;
+    outline-offset: 2px;
+}
+
+.filter-mitra-ceklis {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    border: 1.5px solid #9d8f88;
+    background-color: #ffffff;
+    color: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.filter-mitra-ikon {
+    color: #6f797a;
+    transition: color 0.18s ease;
+}
+
+.filter-mitra-kotak-aktif {
+    border-color: var(--warna-mitra, #00545b);
+    background-color: #ffffff;
+    color: #1e1b19;
+    box-shadow: 0 2px 8px rgba(30, 27, 25, 0.06);
+}
+
+.filter-mitra-kotak-aktif .filter-mitra-ceklis {
+    background-color: var(--warna-mitra, #00545b);
+    border-color: var(--warna-mitra, #00545b);
+    color: var(--warna-teks-ceklis, #ffffff);
+}
+
+.filter-mitra-kotak-aktif .filter-mitra-ikon {
+    color: var(--warna-mitra, #00545b);
 }
