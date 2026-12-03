@@ -36,8 +36,9 @@ Dokumen ini berisi urutan lengkap demonstrasi aplikasi **JejakSumut** (*Jelajahi
 
 Pada halaman **`/destinasi/{slug}`**, gulir ke seksi **"Layanan Mitra Sekitar ..."** (`#peta-hybrid-mitra`):
 
-1. **Zoom Awal & Pin Destinasi**:
-   - Peta Leaflet otomatis memusat pada koordinat GPS destinasi utama pada **zoom level `13`** (jika koordinat destinasi tersedia), dan dapat di-zoom hingga level `15+` (scroll, cubit touchpad, maupun tombol `+`/`-`) untuk melihat sebaran pin mitra di sekitar destinasi.
+1. **Zoom Awal, Event `zoomend` & Pin Destinasi**:
+   - Peta Leaflet otomatis memusat pada koordinat GPS destinasi utama pada **zoom level `13`** (jika koordinat destinasi tersedia), dan jarak ke setiap lokasi mitra dihitung otomatis dalam satuan `km` menggunakan `map.distance()`.
+   - Lakukan **zoom out** (`zoom < 13`): event `zoomend` otomatis menyembunyikan pin layanan mitra dan menampilkan info panduan di bawah peta; lakukan **zoom in** kembali (`zoom >= 13`) untuk memunculkan pin mitra secara otomatis.
 2. **Kotak Legenda Warna Pin**:
    - Tunjukkan kotak **Keterangan Pin** di pojok kiri bawah peta yang memuat 5 indikator warna sesuai kesepakatan tim:
      - **Hijau**: Wisata (Destinasi Utama)

@@ -100,7 +100,7 @@ $konfigurasiHybrid = [
                     <option value="50">Dalam 50 km</option>
                     <option value="semua">Semua Wilayah</option>
                 </select>
-                <span class="hidden sm:inline text-xs text-on-surface-variant/90">Gulir/cubit peta untuk zoom</span>
+                <span class="hidden sm:inline text-xs text-on-surface-variant/90">Perbesar peta (zoom &ge; 13) untuk menampilkan pin mitra</span>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
