@@ -24,6 +24,10 @@ $daftarKategoriFooter = [
                     <img
                         src="<?= base_url('assets/logo-jejaksumut.png') ?>"
                         alt="Logo JejakSumut"
+                        width="40"
+                        height="40"
+                        loading="lazy"
+                        decoding="async"
                         class="h-10 w-10 object-contain shrink-0"
                     />
                     <span class="font-headline-sm text-headline-sm text-on-surface">JejakSumut</span>

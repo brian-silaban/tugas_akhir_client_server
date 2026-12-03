@@ -171,7 +171,7 @@ Seluruh endpoint mengembalikan payload JSON dengan struktur seragam: `status` (`
 | | `GET /api/v1/kategori`, `GET /api/v1/kabupaten-kota` | Publik | Daftar kategori dan 33 kabupaten/kota Sumatera Utara |
 | | `GET /api/v1/ulasan?id_destinasi={id}` | Publik | Daftar ulasan & rating rata-rata destinasi |
 | **Autentikasi** | `POST /api/v1/auth/masuk`, `POST /api/v1/auth/daftar` | Publik (Rate-limited) | Login (token HMAC 24 jam) & registrasi member baru |
-| | `POST /api/v1/auth/ganti-sandi`, `lupa-sandi`, `reset-sandi` | Token / Rate-limited | Pembaruan & pemulihan kata sandi (otomatis menghanguskan token lama) |
+| | `POST /api/v1/auth/ganti-sandi` | Token / Rate-limited | Pembaruan kata sandi (otomatis menghanguskan token lama) |
 | **Member Terproteksi** | `GET /api/v1/favorit/{id}`, `POST /api/v1/favorit/ubah` | Bearer Token | Daftar, cek status, dan toggle favorit milik akun sendiri |
 | | `GET /api/v1/pemesanan`, `GET /api/v1/pemesanan/{id}` | Bearer Token | Riwayat & detail E-Ticket milik akun sendiri |
 | | `POST /api/v1/pemesanan`, `PATCH /api/v1/pemesanan/{id}/batal` | Bearer Token | Pemesanan tiket (ACID) & pembatalan status `menunggu` |
@@ -182,10 +182,10 @@ Seluruh endpoint mengembalikan payload JSON dengan struktur seragam: `status` (`
 | | `PATCH /api/v1/pemesanan/{id}/status`, `DELETE /api/v1/ulasan/{id}` | Bearer Admin | Verifikasi pembayaran (`sp_verifikasi_pemesanan`) & hapus ulasan |
 
 **Kontrol Keamanan Utama:**
-- Token Bearer ditandatangani dengan **HMAC-SHA256** (berlaku 24 jam) dan terikat pada sidik hash kata sandi pengguna sehingga otomatis hangus apabila kata sandi diganti atau di-reset.
+- Token Bearer ditandatangani dengan **HMAC-SHA256** (berlaku 24 jam) dan terikat pada sidik hash kata sandi pengguna sehingga otomatis hangus apabila kata sandi diganti.
 - Filter **`AutentikasiTokenFilter`** (`401`) dan **`PeranAdminFilter`** (`403`) memvalidasi ulang keberadaan akun, sidik kata sandi, dan peran admin langsung ke PostgreSQL pada tiap permintaan.
 - Seluruh kueri menggunakan Query Builder / *parameterized binding* (`?`) untuk mencegah SQL Injection, form web dilindungi **CSRF token** (termasuk proses keluar akun via `POST`), output View dibungkus `esc()`, serta respons API & Web dilengkapi `HeaderKeamananFilter` (`HSTS`, `CSP`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, dan penghapusan `X-Powered-By`).
-- Pembatasan laju permintaan (*Rate Limiting*) aktif pada autentikasi (`masuk`, `daftar`, `ganti-sandi`, `lupa-sandi`, `reset-sandi`) dan seluruh endpoint terproteksi (`60 req/menit`).
+- Pembatasan laju permintaan (*Rate Limiting*) aktif pada autentikasi (`masuk`, `daftar`, `ganti-sandi`) dan seluruh endpoint terproteksi (`60 req/menit`).
 
 ---
 
