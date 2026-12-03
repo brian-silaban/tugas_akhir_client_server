@@ -600,7 +600,13 @@ legend { padding-inline: 0.5rem; font-size: 1.15rem; }
     display: flex;
     flex-direction: column;
     min-width: 155px;
-    flex: 1 1 170px;
+    flex: 1 1 180px;
+}
+
+.bilah-reservasi .grup-filter input,
+.bilah-reservasi .grup-filter select {
+    flex: 0 0 auto;
+    width: 100%;
 }
 
 .baris-klik-detail {
