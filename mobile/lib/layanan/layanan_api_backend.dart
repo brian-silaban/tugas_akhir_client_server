@@ -428,6 +428,20 @@ class LayananApiBackend {
       perluAuth: pengelolaSesi.sudahMasuk,
     );
 
+    // Perbarui token sesi aktif agar token baru tetap dipakai setelah sandi berubah
+    final data = respon['data'];
+    if (pengelolaSesi.sudahMasuk &&
+        pengelolaSesi.pengguna != null &&
+        data is Map<String, dynamic>) {
+      final tokenBaru = bersihkanTeks(data['token_baru']);
+      if (tokenBaru.isNotEmpty) {
+        await pengelolaSesi.simpanSesi(
+          token: tokenBaru,
+          pengguna: pengelolaSesi.pengguna!,
+        );
+      }
+    }
+
     return bersihkanTeks(respon['pesan']).isNotEmpty
         ? bersihkanTeks(respon['pesan'])
         : 'Kata sandi berhasil diperbarui.';

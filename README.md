@@ -8,33 +8,34 @@ Dosen Penguji: **Donny Sanjaya, M.Kom.**
 
 ## 1. Gambaran Umum & Pembagian Modul Kelompok
 
-**JejakSumut** adalah sistem berbasis arsitektur **Client-Server terpisah** untuk eksplorasi destinasi wisata di Provinsi Sumatera Utara (336 objek wisata berkoordinat GPS di 31 dari 33 kabupaten/kota), pemesanan E-Ticket elektronik, ulasan wisatawan, pengelolaan destinasi oleh administrator, serta integrasi lintas-layanan melalui REST API dengan 3 kelompok mitra (Transportasi, Kuliner, dan Penginapan).
+**JejakSumut** adalah sistem berbasis arsitektur **Client-Server terpisah** untuk eksplorasi destinasi wisata di Provinsi Sumatera Utara (`336` objek wisata pada dataset seed awal di `33` kabupaten/kota dan berkembang dinamis pada database server), reservasi E-Pass elektronik, ulasan wisatawan, pengelolaan destinasi oleh administrator, serta integrasi lintas-layanan melalui REST API dengan **3 kelompok mitra** (Transportasi, Kuliner, dan Penginapan).
 
 | Modul | Fokus Utama | Direktori / Komponen Kunci |
 | :--- | :--- | :--- |
 | **Anggota 1** | Beranda, Katalog Eksplorasi & Detail Destinasi | `DestinasiApiController`, `KategoriApiController`, `Home`, `DestinasiController` |
-| **Anggota 2** | Integrasi Client-Server & 4 REST API Kelompok Mitra | `LayananApiBackend`, `LayananApiMitra`, `MitraTransportController`, `rekomendasi_mitra.php` |
+| **Anggota 2** | Integrasi Client-Server & 3 REST API Kelompok Mitra | `LayananApiBackend`, `LayananApiMitra`, `MitraTransportController`, `rekomendasi_mitra.php` |
 | **Anggota 3** | Autentikasi Token HMAC, RBAC, Sesi & Favorit | `AutentikasiApiController`, `FavoritApiController`, `AutentikasiTokenFilter`, `PeranAdminFilter`, `AutentikasiController` |
-| **Anggota 4** | Transaksi Pemesanan Tiket (ACID), E-Ticket & Ulasan | `PemesananApiController`, `UlasanApiController`, `PemesananModel`, `UlasanModel`, `PemesananController` |
+| **Anggota 4** | Transaksi Reservasi E-Pass (ACID), E-Ticket & Ulasan | `PemesananApiController`, `UlasanApiController`, `PemesananModel`, `UlasanModel`, `PemesananController` |
 | **Anggota 5** | Perancangan DB, Objek DB (View/SP/Trigger) & Panel Pengelola | `Migrations/`, `schema_postgresql.sql`, `setup_hak_akses_k2.sql`, `AdminApiController`, `DestinasiAdminApiController`, `Controllers/Admin/*` |
 
 ---
 
 ## 2. Arsitektur Sistem Client-Server
 
-Sistem dipisahkan secara tegas menjadi **1 Web API Server (`backend/`)**, **2 Aplikasi Client (`frontend/` dalam mode Wisatawan & mode Pengelola)**, serta **1 Database Server PostgreSQL** terpisah di Cloud VM Azure. Seluruh aplikasi client dilarang mengakses PostgreSQL secara langsung dan wajib berkomunikasi melalui protokol HTTP/JSON.
+Sistem dipisahkan secara tegas menjadi **1 Web API Server (`backend/`)**, **2 Aplikasi Client lintas platform** (**Web CI4 `frontend/`** dan **Mobile Flutter `mobile/`** — masing-masing mendukung mode Wisatawan dan Panel Pengelola/Admin), serta **1 Database Server PostgreSQL** terpisah di Cloud VM Azure (`70.153.136.38`). Seluruh aplikasi client dilarang mengakses PostgreSQL secara langsung dan wajib berkomunikasi melalui protokol HTTP/JSON.
 
 ```mermaid
 flowchart LR
-    C1["Aplikasi Client 1\nWeb Wisatawan\n(CI4 Frontend · Port 8081)"]
-    C2["Aplikasi Client 2\nPanel Pengelola / Admin\n(CI4 Frontend · Port 8086)"]
+    C1["Aplikasi Client 1\nWeb Client Wisatawan & Admin\n(CI4 Frontend · Port 8081 / 8086)"]
+    C2["Aplikasi Client 2\nMobile Android Wisatawan & Admin\n(Flutter · mobile/)"]
     API["Web API Server\nJejakSumut REST API v1\n(CI4 Backend · Port 8080)"]
     DB[("Database Server\nPostgreSQL jejaksumut_db\n(Cloud VM Azure · Port 5432)")]
     MITRA["3 REST API Kelompok Mitra\n(Transportasi, Kuliner,\nPenginapan)"]
 
     C1 -- "HTTP/JSON + Bearer Token" --> API
-    C2 -- "HTTP/JSON + Bearer Token Admin" --> API
+    C2 -- "HTTP/JSON + Bearer Token" --> API
     C1 -- "HTTP GET + X-API-KEY (Timeout & Fallback)" --> MITRA
+    C2 -- "HTTP GET via Proxy Mitra" --> C1
     MITRA -- "GET /api/v1/destinasi" --> API
     API -- "Role Publik & Admin (Least Privilege)" --> DB
 ```
@@ -56,20 +57,21 @@ Beberapa kolom turunan pada tabel `destinasi` dipertahankan secara terkontrol (*
 ### B. Ringkasan Tabel, Indeks, Constraint & Objek Database
 - **10 Tabel Utama**: `kabupaten_kota`, `pengguna`, `kategori`, `destinasi`, `fasilitas`, `destinasi_fasilitas`, `galeri_destinasi`, `pemesanan`, `ulasan`, `favorit`.
 - **Constraint Integritas**: `PRIMARY KEY`, `FOREIGN KEY` (`ON DELETE RESTRICT` pada `pemesanan.id_destinasi` untuk melindungi riwayat transaksi, `ON DELETE CASCADE` pada relasi galeri/fasilitas/ulasan/favorit), `UNIQUE` (`email`, `slug`, `kode_pemesanan`, pasangan `(id_pengguna, id_destinasi)`), dan `CHECK` (`peran`, `harga_tiket >= 0`, `jumlah_pengunjung >= 1`, `total_harga >= 0`, `status`, `rating BETWEEN 1 AND 5`).
-- **Indeks Kueri Utama**: `destinasi_id_kategori`, `destinasi_kode_kabupaten`, `destinasi_kota`, `destinasi_harga_tiket`, `destinasi_rating_ulasan`, `pengguna_email_lower` (`LOWER(email)`), `pemesanan_id_pengguna`, `pemesanan_id_destinasi`, `pemesanan_status_dibuat_pada`, `ulasan_id_pengguna`, `ulasan_id_destinasi`.
+- **Indeks Kueri Utama**: `destinasi_id_kategori`, `destinasi_kode_kabupaten`, `destinasi_kota`, `destinasi_harga_tiket`, `destinasi_koordinat`, `destinasi_rating_ulasan`, `pengguna_email_lower` (`LOWER(email)`), `pemesanan_id_pengguna`, `pemesanan_id_destinasi`, `pemesanan_status_dibuat_pada`, `pemesanan_pengguna_kuota_harian`, `ulasan_id_pengguna`, `ulasan_id_destinasi`.
 - **2 SQL Views**:
   - `v_wisata_lengkap`: gabungan informasi lengkap `destinasi`, `kabupaten_kota`, dan `kategori`.
-  - `v_ringkasan_pemesanan`: ringkasan transaksi tiket lengkap bersama nama pemesan dan lokasi tanpa mengekspos `kata_sandi`.
-- **2 Stored Functions & 1 Stored Procedure**:
+  - `v_ringkasan_pemesanan`: ringkasan reservasi lengkap bersama nama pemesan, lokasi, dan `fn_status_reservasi(tanggal_kunjungan)` tanpa mengekspos `kata_sandi`.
+- **3 Stored Functions & 1 Stored Procedure**:
+  - `fn_status_reservasi(DATE)`: sumber kebenaran status reservasi otomatis berbasis zona waktu WIB (`'aktif'` atau `'kadaluarsa'`).
   - `fn_kunci_destinasi_pemesanan(INTEGER)`: mengunci baris harga destinasi (`FOR SHARE`) saat transaksi tiket berlangsung dengan hak akses minimum (`SECURITY DEFINER`).
-  - `fn_buat_kode_pemesanan(DATE)`: menghasilkan kode pemesanan unik `JSM-YYYYMMDD-XXX` menggunakan `pg_advisory_xact_lock` untuk mencegah duplikasi kode saat transaksi bersamaan.
-  - `sp_verifikasi_pemesanan(INTEGER, VARCHAR)`: mengubah status pemesanan (`lunas`/`dibatalkan`) dengan penguncian baris `FOR UPDATE` dan validasi transisi status.
-- **Trigger & Transaksi ACID**:
-  - `trg_sinkronkan_rating_destinasi` (`AFTER INSERT OR UPDATE OR DELETE ON ulasan`) dan `trg_*_diperbarui_pada` (`BEFORE UPDATE`).
-  - Transaksi ACID (`transBegin`, `transCommit`, `transRollback`) diterapkan pada pembuatan pemesanan, pembatalan/verifikasi status, penyimpanan ulasan, serta penyuntingan & penghapusan destinasi admin.
+  - `fn_buat_kode_pemesanan(DATE)`: menghasilkan kode reservasi acak anti-IDOR unik (`JSM-XXXXX-XXXX`) memakai `gen_random_uuid()`.
+  - `sp_batalkan_pemesanan_member(INTEGER, INTEGER)`: membatalkan reservasi aktif milik member dengan penguncian baris `FOR UPDATE` dan validasi kepemilikan serta masa berlaku.
+- **2 Trigger Functions (+ Triggers) & Transaksi ACID**:
+  - `trg_sinkronkan_rating_destinasi` (`fn_sinkronkan_rating_destinasi()`, `AFTER INSERT OR UPDATE OR DELETE ON ulasan`) dan `trg_*_diperbarui_pada` (`fn_perbarui_waktu_ubah()`, `BEFORE UPDATE`).
+  - Transaksi ACID (`transBegin`, `transCommit`, `transRollback`) + `pg_advisory_xact_lock` diterapkan pada pembuatan reservasi (kuota harian maks. 3 tiket aktif), pembatalan reservasi, penyimpanan ulasan, serta penyuntingan & penghapusan destinasi admin.
 - **3 Role PostgreSQL *Least Privilege*** ([`setup_hak_akses_k2.sql`](backend/app/Database/setup_hak_akses_k2.sql)):
-  - `jejaksumut_app_publik`: baca katalog/view, tulis transaksi `pengguna`, `pemesanan` (tanpa hak `DELETE`), `ulasan`, dan `favorit`.
-  - `jejaksumut_app_admin`: CRUD master wisata, `SELECT`/`UPDATE` pada `pemesanan`, `SELECT`/`DELETE` moderasi `ulasan`, tanpa hak DDL.
+  - `jejaksumut_app_publik`: baca katalog/view, tulis transaksi `pengguna`, `pemesanan` (`SELECT`/`INSERT`, pembatalan via `sp_batalkan_pemesanan_member`), `ulasan`, dan `favorit`.
+  - `jejaksumut_app_admin`: CRUD master wisata (`kategori`, `destinasi`, `fasilitas`, `galeri_destinasi`), hanya baca (`SELECT`) pada `pemesanan` & `v_ringkasan_pemesanan`, serta `SELECT`/`DELETE` moderasi `ulasan`, tanpa hak DDL.
   - `jejaksumut_mitra_readonly`: hanya `SELECT` pada katalog wisata publik.
 
 ### C. Entity Relationship Diagram (ERD)
@@ -114,6 +116,8 @@ erDiagram
         varchar nama
         varchar slug UK
         varchar kota
+        double garis_lintang
+        double garis_bujur
         int harga_tiket
         numeric rata_rating
         int jumlah_ulasan
@@ -141,7 +145,7 @@ erDiagram
         date tanggal_kunjungan
         int jumlah_pengunjung
         int total_harga
-        varchar status "menunggu | lunas | dibatalkan"
+        varchar status "aktif | kadaluarsa"
     }
     ULASAN {
         serial id PK
@@ -166,20 +170,20 @@ Seluruh endpoint mengembalikan payload JSON dengan struktur seragam: `status` (`
 | Kelompok Endpoint | Metode & Rute | Otorisasi | Kegunaan Utama |
 | :--- | :--- | :--- | :--- |
 | **Kesehatan Layanan** | `GET /` | Publik | Status koneksi PostgreSQL & ringkasan jumlah data |
-| **Katalog Publik** | `GET /api/v1/destinasi` | Publik | Daftar destinasi dengan filter, paginasi, atau batch `?daftar_slug=` |
-| | `GET /api/v1/destinasi/{slug_atau_id}` | Publik | Detail lengkap 1 destinasi, fasilitas, galeri & 20 ulasan terbaru |
+| **Katalog Publik** | `GET /api/v1/destinasi` *(alias `/wisata`)* | Publik | Daftar destinasi dengan filter, radius spasial, paginasi, atau `?daftar_slug=` |
+| | `GET /api/v1/destinasi/{slug_atau_id}` *(alias `/wisata/{...}`)* | Publik | Detail lengkap 1 destinasi, fasilitas, galeri & ulasan berpaginasi |
 | | `GET /api/v1/kategori`, `GET /api/v1/kabupaten-kota` | Publik | Daftar kategori dan 33 kabupaten/kota Sumatera Utara |
 | | `GET /api/v1/ulasan?id_destinasi={id}` | Publik | Daftar ulasan & rating rata-rata destinasi |
-| **Autentikasi** | `POST /api/v1/auth/masuk`, `POST /api/v1/auth/daftar` | Publik (Rate-limited) | Login (token HMAC 24 jam) & registrasi member baru |
-| | `POST /api/v1/auth/ganti-sandi` | Token / Rate-limited | Pembaruan kata sandi (otomatis menghanguskan token lama) |
-| **Member Terproteksi** | `GET /api/v1/favorit/{id}`, `POST /api/v1/favorit/ubah` | Bearer Token | Daftar, cek status, dan toggle favorit milik akun sendiri |
-| | `GET /api/v1/pemesanan`, `GET /api/v1/pemesanan/{id}` | Bearer Token | Riwayat & detail E-Ticket milik akun sendiri |
-| | `POST /api/v1/pemesanan`, `PATCH /api/v1/pemesanan/{id}/batal` | Bearer Token | Pemesanan tiket (ACID) & pembatalan status `menunggu` |
+| **Autentikasi** | `POST /api/v1/auth/masuk`, `POST /api/v1/auth/daftar` | Publik (Rate-limited) | Login (token HMAC 24 jam) & registrasi member baru *(alias `/autentikasi/*`)* |
+| | `POST /api/v1/auth/ganti-sandi` | Token / Rate-limited | Pembaruan kata sandi (otomatis menghanguskan token lama & menerbitkan `token_baru`) |
+| **Member Terproteksi** | `GET /api/v1/favorit`, `GET /api/v1/favorit/{id}`, `POST /api/v1/favorit/ubah` | Bearer Token | Daftar, cek status, dan toggle favorit milik akun sendiri (`id_pengguna`) |
+| | `GET /api/v1/pemesanan`, `GET /api/v1/pemesanan/{kode_atau_id}` | Bearer Token | Riwayat & detail E-Ticket milik akun sendiri (`aktif` / `kadaluarsa`) |
+| | `POST /api/v1/pemesanan`, `PATCH /api/v1/pemesanan/{kode_atau_id}/batal` | Bearer Token | Reservasi E-Pass (ACID, batas 3/hari → `429`) & pembatalan via `sp_batalkan_pemesanan_member` |
 | | `POST /api/v1/ulasan` | Bearer Token | Kirim ulasan & rating bintang (1–5) per akun |
-| **Panel Pengelola** | `GET /api/v1/admin/statistik`, `pemesanan`, `ulasan` | Bearer Admin (`peranAdmin`) | Statistik pendapatan, antrian verifikasi, moderasi ulasan |
+| **Panel Pengelola** | `GET /api/v1/admin/statistik`, `GET /api/v1/admin/pemesanan`, `GET /api/v1/admin/ulasan` | Bearer Admin (`peranAdmin`) | Statistik ringkasan (read-only tanpa nominal uang), daftar reservasi, & moderasi ulasan |
 | | `GET /api/v1/admin/destinasi/{id}` | Bearer Admin | Data edit destinasi + hash `versi_data` (SHA-256) |
-| | `POST /api/v1/destinasi`, `PUT /api/v1/destinasi/{id}`, `DELETE /api/v1/destinasi/{id}` | Bearer Admin | CRUD destinasi dengan optimistic locking (`409` bila konflik versi/relasi) |
-| | `PATCH /api/v1/pemesanan/{id}/status`, `DELETE /api/v1/ulasan/{id}` | Bearer Admin | Verifikasi pembayaran (`sp_verifikasi_pemesanan`) & hapus ulasan |
+| | `POST /api/v1/destinasi`, `PUT /api/v1/destinasi/{id}`, `DELETE /api/v1/destinasi/{id}` | Bearer Admin | CRUD destinasi dengan optimistic locking (`409` bila konflik versi/relasi `RESTRICT`) |
+| | `DELETE /api/v1/ulasan/{id}` | Bearer Admin | Moderasi hapus ulasan spam (otomatis memicu trigger sinkronisasi rating) |
 
 **Kontrol Keamanan Utama:**
 - Token Bearer ditandatangani dengan **HMAC-SHA256** (berlaku 24 jam) dan terikat pada sidik hash kata sandi pengguna sehingga otomatis hangus apabila kata sandi diganti.
@@ -195,6 +199,7 @@ Seluruh endpoint mengembalikan payload JSON dengan struktur seragam: `status` (`
 - PHP 8.2+ dengan ekstensi `pgsql`, `curl`, `intl`, `mbstring`, `json`
 - Composer
 - PostgreSQL 14+ (tersambung ke Cloud VM Azure atau instance lokal terpisah)
+- Flutter SDK (`3.x` / Dart `3.13+`) untuk menjalankan atau mengompilasi aplikasi Client 2 (`mobile/`)
 
 ### Langkah Setup Awal
 1. Pasang dependensi Composer pada masing-masing aplikasi:
@@ -242,7 +247,15 @@ Buka 3 terminal terpisah dari direktori proyek:
      JEJAKSUMUT_PANEL_ADMIN_URL=http://localhost:8086/admin \
      php spark serve --port 8081
    ```
-3. **Aplikasi Client 2: Panel Pengelola (`frontend/`) — Port `8086`**:
+3. **Aplikasi Client 2: Mobile Flutter Android (`mobile/`)**:
+   ```bash
+   cd mobile
+   flutter pub get
+   flutter run
+   ```
+   - APK rilis siap pasang tersedia di [`mobile/rilis/jejaksumut.apk`](mobile/rilis/jejaksumut.apk).
+   - Untuk mengarahkan aplikasi Mobile ke server lokal atau Cloud VM Azure saat demo, buka tab **Akun → Pengaturan Server API & Mitra** lalu masukkan URL Backend (`https://api-jejaksumut.vulnera.web.id/api/v1` atau `http://<IP-laptop>:8080/api/v1`) dan URL Proxy Mitra (`https://jejaksumut.vulnera.web.id` atau `http://<IP-laptop>:8081`).
+4. **Opsional — Menjalankan Panel Pengelola Web sebagai proses terpisah (`frontend/` — Port `8086`)**:
    ```bash
    cd frontend
    env CI_ENVIRONMENT=production app_baseURL=http://localhost:8086/ \
@@ -258,17 +271,20 @@ Buka 3 terminal terpisah dari direktori proyek:
 ## 6. Panduan Pengujian & Demo Teknis (`K7` & `K9`)
 
 ### A. Demo Konkurensi & Konsistensi Data Lintas Client (`K7`)
-1. **Sinkronisasi Lintas Aplikasi**: Pesan tiket wisata dari Client 1 (`http://localhost:8081`), lalu buka menu **Pemesanan** pada Client 2 (`http://localhost:8086/admin`) dan klik **Verifikasi lunas**. Muat ulang E-Ticket di Client 1 — status otomatis berubah menjadi **Terverifikasi · Lunas**.
+1. **Sinkronisasi Lintas Aplikasi (Web ↔ Mobile)**:
+   - Buat reservasi tiket atau ulasan di Client 1 (**Web** `http://localhost:8081`), lalu buka menu **Tiket Saya** / **Detail Destinasi** atau **Mode Panel Admin → Data Reservasi** di Client 2 (**Mobile Flutter**) — data langsung tampil sinkron dari satu PostgreSQL Server melalui REST API yang sama.
+   - Tambah atau ubah harga destinasi dari Client 2 (**Mobile Admin**) → langsung tampil di katalog Client 1 (**Web**), atau hapus destinasi berelasi → ditolak `409 Conflict` (`ON DELETE RESTRICT`).
 2. **Perlindungan Konflik Edit (*Optimistic Locking* + `FOR UPDATE`)**:
-   - Buka form edit destinasi yang sama (`GET /api/v1/admin/destinasi/{id}`) pada dua jendela browser Admin terpisah (misal normal & incognito). Keduanya menerima `versi_data` SHA-256 yang sama.
-   - Simpan perubahan pada browser pertama (`200 OK`, `versi_data` diperbarui).
-   - Simpan perubahan pada browser kedua dengan `versi_data` lama: backend mengunci baris dengan `SELECT ... FOR UPDATE`, mendeteksi ketidakcocokan `versi_data`, lalu menolak dengan `409 Conflict` (`data.konflik = "versi_data"`). Panel Admin menampilkan pesan konflik sambil mempertahankan isian untuk disalin dan menyediakan tautan **Muat data terbaru**.
+   - Buka form edit destinasi yang sama (`GET /api/v1/admin/destinasi/{id}`) pada dua client Admin terpisah (misal **Web Admin** dan **Mobile Admin**). Keduanya menerima `versi_data` SHA-256 yang sama.
+   - Simpan perubahan pada client pertama (`200 OK`, `versi_data` diperbarui).
+   - Simpan perubahan pada client kedua dengan `versi_data` lama: backend mengunci baris dengan `SELECT ... FOR UPDATE`, mendeteksi ketidakcocokan `versi_data`, lalu menolak dengan `409 Conflict` (`data.konflik = "versi_data"`). Panel Admin menampilkan pesan konflik sambil mempertahankan isian untuk disalin dan menyediakan tombol **Muat data terbaru**.
 
-### B. Pengujian Otomatis (PHPUnit) & Koleksi Postman
-- **Unit Test Dasar**:
+### B. Pengujian Otomatis (PHPUnit, Flutter Test) & Koleksi Postman
+- **Unit Test Dasar (Backend, Frontend Web, dan Mobile Flutter)**:
   ```bash
   cd backend && php vendor/bin/phpunit --no-coverage tests/unit/HealthTest.php
   cd frontend && php vendor/bin/phpunit --no-coverage tests/unit/HealthTest.php
+  cd mobile && flutter test
   ```
 - **Uji Integrasi Konkurensi (`KonflikDestinasiTest.php`)** pada database pengujian terpisah:
   ```bash
@@ -277,4 +293,4 @@ Buka 3 terminal terpisah dari direktori proyek:
   JEJAKSUMUT_UJI_TOKEN_ADMIN="<token_admin_uji>" \
   php vendor/bin/phpunit --no-coverage tests/integration/KonflikDestinasiTest.php
   ```
-- **Koleksi Postman**: Impor [`postman/JejakSumut_API.postman_collection.json`](postman/JejakSumut_API.postman_collection.json) beserta environment [`JejakSumut_Lokal.postman_environment.json`](postman/JejakSumut_Lokal.postman_environment.json) atau [`JejakSumut_VM_Azure.postman_environment.json`](postman/JejakSumut_VM_Azure.postman_environment.json). Folder `01` hingga `06` sudah mencakup seluruh skenario **Checklist Demo Teknis** (`401`, `403`, `409` konflik versi & relasi `RESTRICT`, `422`, dan uji SQL Injection). Informasi konsumsi API bagi 4 kelompok mitra tersedia di [`postman/PANDUAN_API_MITRA.md`](postman/PANDUAN_API_MITRA.md).
+- **Koleksi Postman**: Impor [`postman/JejakSumut_API.postman_collection.json`](postman/JejakSumut_API.postman_collection.json) beserta environment [`JejakSumut_Lokal.postman_environment.json`](postman/JejakSumut_Lokal.postman_environment.json) atau [`JejakSumut_VM_Azure.postman_environment.json`](postman/JejakSumut_VM_Azure.postman_environment.json). Folder `01` hingga `06` sudah mencakup seluruh skenario **Checklist Demo Teknis** (`401`, `403`, `409` konflik versi & relasi `RESTRICT`, `422`, dan uji SQL Injection). Informasi konsumsi API bagi 3 kelompok mitra tersedia di [`postman/PANDUAN_API_MITRA.md`](postman/PANDUAN_API_MITRA.md).

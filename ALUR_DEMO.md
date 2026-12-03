@@ -6,21 +6,24 @@ Dokumen ini berisi urutan lengkap demonstrasi aplikasi **JejakSumut** (*Jelajahi
 
 ## 0. Persiapan Sebelum Demo
 
-1. **Pastikan layanan PostgreSQL aktif** dan kedua file `.env` sudah terkonfigurasi:
-   - `backend/.env` terhubung ke database PostgreSQL (`indwalk_db` / `jejaksumut_db`) serta memiliki `API_TOKEN_SECRET`.
-   - `frontend/.env` mengarah ke `JEJAKSUMUT_BACKEND_API_URL = 'http://localhost:8080/api/v1'` dan URL 4 kelompok mitra.
-2. **Jalankan kedua server pada 2 tab terminal terpisah**:
+1. **Pastikan layanan PostgreSQL aktif** (di VM Azure `70.153.136.38` atau server terpisah) dan file `.env` sudah terkonfigurasi:
+   - `backend/.env` terhubung ke database PostgreSQL `jejaksumut_db` (memakai role *least privilege* `jejaksumut_app_publik` & `jejaksumut_app_admin`), memiliki `JEJAKSUMUT_KUNCI_TOKEN` (minimal 32 karakter), dan menggunakan `CI_ENVIRONMENT = production` saat demo agar tidak membocorkan detail error server (`K5`).
+   - `frontend/.env` mengarah ke `JEJAKSUMUT_BACKEND_API_URL` (`https://api-jejaksumut.vulnera.web.id/api/v1` atau `http://localhost:8080/api/v1`) dan URL **3 kelompok mitra** (Kuliner, Penginapan, Transportasi).
+2. **Jalankan Backend & Frontend Web pada 2 tab terminal terpisah** (bila demo menggunakan server lokal):
    ```powershell
    # Terminal 1 — Backend REST API (Port 8080)
    cd backend
    php spark serve --port 8080
    ```
    ```powershell
-   # Terminal 2 — Frontend Client Web (Port 8081)
+   # Terminal 2 — Frontend Client 1 Web (Port 8081)
    cd frontend
    php spark serve --port 8081
    ```
-3. Buka browser dan akses **`http://localhost:8081`**.
+3. **Siapkan Aplikasi Client 2 (Mobile Flutter Android)**:
+   - Jalankan via `cd mobile && flutter run` pada emulator/HP Android, atau pasang APK rilis.
+   - Pastikan tab **Akun → Pengaturan Server API & Mitra** mengarah ke server Backend & Proxy Mitra yang sama dengan Web Client.
+4. Buka browser dan akses **`http://localhost:8081`** (atau **`https://jejaksumut.vulnera.web.id`**).
 
 ---
 
@@ -120,10 +123,26 @@ Sistem mengevaluasi status reservasi secara otomatis berdasarkan tanggal kunjung
 
 ## 7. Simulasi Jika 1 Server API Kelompok Mitra Mati (*Resilience*)
 
-Arsitektur frontend memanggil 4 kelompok mitra secara paralel menggunakan `Promise.allSettled()` di `frontend/public/js/peta-mitra-hybrid.js`, dengan batas *timeout* ketat di `LayananApiMitra.php`.
+Arsitektur frontend memanggil **3 kelompok mitra** (Kuliner, Penginapan, Transportasi) secara paralel menggunakan `Promise.allSettled()` di `frontend/public/js/peta-mitra-hybrid.js`, dengan batas *timeout* ketat di `LayananApiMitra.php`.
 
 **Cara Simulasi Saat Demo**:
 1. Matikan salah satu server API mitra, atau ubah sementara salah satu URL mitra di `frontend/.env` ke alamat/port yang tidak aktif (misalnya `PARTNER_KULINER_API_URL = "http://localhost:9999/api"` dan set `MODE_CADANGAN_MOCK = false` jika ingin menunjukkan kondisi benar-benar mati tanpa mock).
 2. Bersihkan cache singkat di `frontend/writable/cache/` bila sebelumnya data sempat ter-cache.
 3. Muat ulang halaman **`/destinasi/{slug}`**:
-   - **Hasil yang diharapkan**: Halaman **tidak crash**; tab mitra yang mati tetap menampilkan pesan informatif bahwa layanan tidak dapat dihubungi, sementara **3 layanan mitra lainnya tetap tampil normal** di peta dan daftar kartu.
+   - **Hasil yang diharapkan**: Halaman **tidak crash**; tab mitra yang mati tetap menampilkan pesan informatif bahwa layanan tidak dapat dihubungi, sementara **2 layanan mitra lainnya tetap tampil normal** di peta dan daftar kartu.
+
+---
+
+## 8. Demo Lintas 2 Client (Web ↔ Mobile), Konkurensi (`409`) & Uji Postman (`Checklist MDCS K4–K9`)
+
+1. **Sinkronisasi CRUD Lintas 2 Aplikasi Client (Web ↔ Mobile)**:
+   - **Create di Client 1 (Web) → Tampil di Client 2 (Mobile)**: Tambah destinasi baru dari Web Admin (`/admin/destinasi/tambah`) atau buat reservasi E-Pass di Web Wisatawan, lalu segarkan katalog/Tiket Saya di aplikasi **Mobile Flutter** → data langsung muncul dari API yang sama.
+   - **Update di Client 2 (Mobile) → Tampil di Client 1 (Web)**: Ubah harga tiket destinasi dari Mode Admin di aplikasi **Mobile Flutter**, lalu muat ulang halaman Web → perubahan langsung tampil.
+2. **Uji Konkurensi *Optimistic Locking* (`409 Conflict`)**:
+   - Buka form edit destinasi yang sama di **Web Admin** dan **Mobile Admin** secara bersamaan (`GET /api/v1/admin/destinasi/{id}` mengirim `versi_data` SHA-256 yang sama).
+   - Simpan perubahan di Web Admin terlebih dahulu (`200 OK`).
+   - Simpan perubahan di Mobile Admin dengan `versi_data` lama → Backend mengunci baris (`SELECT ... FOR UPDATE`), mendeteksi konflik, dan menolak dengan **`409 Conflict`** beserta tombol **Muat Data Terbaru**.
+3. **Uji Relasi `ON DELETE RESTRICT` (`409 Conflict`) & Rollback ACID**:
+   - Coba hapus destinasi yang sudah memiliki riwayat reservasi (mis. Danau Toba) di Web/Mobile Admin → ditolak aman dengan **`409 Conflict`** tanpa merusak database.
+4. **Uji Keamanan & Validasi via Postman (`postman/JejakSumut_API.postman_collection.json`)**:
+   - Jalankan Folder `06` untuk menunjukkan langsung: request tanpa token ditolak **`401 Unauthorized`**, token Member akses endpoint Admin ditolak **`403 Forbidden`**, input tidak valid ditolak **`422 Unprocessable Entity`**, dan payload SQL Injection (`' OR '1'='1' --`) di query pencarian ditangani aman oleh Query Builder.

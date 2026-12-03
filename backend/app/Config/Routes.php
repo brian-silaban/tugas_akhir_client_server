@@ -56,7 +56,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], function ($rout
     // POST /api/v1/pemesanan                 → Buat pesanan tiket baru
     $routes->post('pemesanan', 'PemesananApiController::create', ['filter' => 'autentikasiToken']);
 
-    // PATCH /api/v1/pemesanan/{kode_atau_id}/batal -> Batalkan tiket (status menunggu)
+    // PATCH /api/v1/pemesanan/{kode_atau_id}/batal -> Batalkan reservasi aktif (Stored Procedure sp_batalkan_pemesanan_member)
     $routes->patch('pemesanan/(:segment)/batal', 'PemesananApiController::batalkan/$1', ['filter' => 'autentikasiToken']);
 
     // --- Ulasan & Rating Bintang ---

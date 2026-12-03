@@ -701,13 +701,13 @@
                     "response": []
                 },
                 {
-                    "name": "Batalkan Pemesanan Tiket (Status Menunggu)",
+                    "name": "Batalkan Reservasi Aktif (Stored Procedure)",
                     "event": [
                         {
                             "listen": "test",
                             "script": {
                                 "exec": [
-                                    "pm.test('Status HTTP 200 (berhasil), 404 (tidak ada), atau 409 (sudah bukan menunggu)', function () {",
+                                    "pm.test('Status HTTP 200 (berhasil), 404 (tidak ada), atau 409 (sudah kadaluarsa)', function () {",
                                     "    pm.expect([200, 404, 409]).to.include(pm.response.code);",
                                     "});"
                                 ],
@@ -730,7 +730,7 @@
                                 "batal"
                             ]
                         },
-                        "description": "Membatalkan tiket yang masih berstatus 'menunggu'. Jika sudah lunas atau dibatalkan sebelumnya, server mengembalikan 409 Conflict.",
+                        "description": "Membatalkan reservasi yang masih berstatus 'aktif' lewat Stored Procedure sp_batalkan_pemesanan_member (row lock FOR UPDATE). Jika sudah 'kadaluarsa' karena melewati tanggal kunjungan, server menolak dengan 409 Conflict.",
                         "header": [
                             {
                                 "key": "Accept",
@@ -912,8 +912,8 @@
             ]
         },
         {
-            "name": "05 - Kerangka Autentikasi, Favorit & Admin (Integrasi Anggota 3 & 5)",
-            "description": "CATATAN: Folder ini disiapkan sesuai kontrak PRD.md untuk diaktifkan segera setelah Anggota 3 (Autentikasi & Favorit) dan Anggota 5 (Admin & Proteksi 401/403) membuka rute di backend/app/Config/Routes.php.",
+            "name": "05 - Autentikasi, Ganti Sandi, Favorit & Tambah Destinasi (Anggota 3 & 5)",
+            "description": "Endpoint autentikasi token HMAC-SHA256, ganti kata sandi, pengelolaan favorit member, dan pembuatan destinasi baru oleh Admin.",
             "item": [
                 {
                     "name": "Daftar Akun Member Baru",
@@ -1002,6 +1002,24 @@
                 },
                 {
                     "name": "Daftar Favorit Member (Bearer Token)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status HTTP harus 200 OK', function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "pm.test('Respons daftar favorit berbentuk array', function () {",
+                                    "    const isi = pm.response.json();",
+                                    "    pm.expect(isi.status).to.eql('berhasil');",
+                                    "    pm.expect(isi.data).to.be.an('array');",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
                     "request": {
                         "method": "GET",
                         "header": [
@@ -1015,7 +1033,7 @@
                             }
                         ],
                         "url": {
-                            "raw": "{{base_url}}/api/v1/favorit",
+                            "raw": "{{base_url}}/api/v1/favorit?id_pengguna={{id_pengguna}}",
                             "host": [
                                 "{{base_url}}"
                             ],
@@ -1023,9 +1041,15 @@
                                 "api",
                                 "v1",
                                 "favorit"
+                            ],
+                            "query": [
+                                {
+                                    "key": "id_pengguna",
+                                    "value": "{{id_pengguna}}"
+                                }
                             ]
                         },
-                        "description": "Mengambil daftar destinasi favorit pengguna yang login (Anggota 3)."
+                        "description": "Mengambil daftar destinasi favorit pengguna yang login (Anggota 3). Parameter query id_pengguna wajib sesuai pemilik token."
                     },
                     "response": []
                 },
@@ -1087,7 +1111,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"id_kategori\": 1,\n  \"kode_kabupaten\": \"1217\",\n  \"nama\": \"Pemandangan Bukit Holbung Uji API\",\n  \"kota\": \"Kabupaten Samosir\",\n  \"harga_tiket\": 15000,\n  \"deskripsi\": \"Destinasi uji coba dari koleksi Postman untuk rubrik K4 dan K5.\"\n}"
+                            "raw": "{\n  \"id_kategori\": 1,\n  \"kode_kabupaten\": \"1217\",\n  \"nama\": \"Pemandangan Bukit Holbung Uji API\",\n  \"slug\": \"pemandangan-bukit-holbung-uji-api\",\n  \"harga_tiket\": 15000,\n  \"garis_lintang\": 2.5338,\n  \"garis_bujur\": 98.7042,\n  \"deskripsi\": \"Destinasi uji coba dari koleksi Postman untuk rubrik K4 dan K5.\"\n}"
                         },
                         "url": {
                             "raw": "{{base_url}}/api/v1/destinasi",
@@ -1105,9 +1129,26 @@
                     "response": []
                 },
                 {
-                    "name": "Verifikasi Status Pemesanan oleh Admin",
+                    "name": "Uji Validasi Ganti Kata Sandi (422 Unprocessable Entity)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status HTTP harus 422 Unprocessable Entity saat konfirmasi sandi tidak cocok', function () {",
+                                    "    pm.response.to.have.status(422);",
+                                    "});",
+                                    "pm.test('Format respons error konsisten', function () {",
+                                    "    const isi = pm.response.json();",
+                                    "    pm.expect(isi.status).to.eql('gagal');",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
                     "request": {
-                        "method": "PATCH",
+                        "method": "POST",
                         "header": [
                             {
                                 "key": "Accept",
@@ -1124,22 +1165,21 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"status\": \"lunas\"\n}"
+                            "raw": "{\n  \"kata_sandi_lama\": \"admin123\",\n  \"kata_sandi_baru\": \"SandiBaru123\",\n  \"konfirmasi_kata_sandi\": \"TidakCocok123\"\n}"
                         },
                         "url": {
-                            "raw": "{{base_url}}/api/v1/pemesanan/{{id_pemesanan}}/status",
+                            "raw": "{{base_url}}/api/v1/auth/ganti-sandi",
                             "host": [
                                 "{{base_url}}"
                             ],
                             "path": [
                                 "api",
                                 "v1",
-                                "pemesanan",
-                                "{{id_pemesanan}}",
-                                "status"
+                                "auth",
+                                "ganti-sandi"
                             ]
                         },
-                        "description": "Mengubah status pesanan dari 'menunggu' menjadi 'lunas' atau 'dibatalkan' oleh Admin menggunakan Stored Procedure sp_verifikasi_pemesanan (Anggota 5)."
+                        "description": "Menguji validasi endpoint POST /api/v1/auth/ganti-sandi tanpa mengubah kata sandi akun demo. Jika konfirmasi cocok dan kata_sandi_lama benar, backend mengembalikan 200 OK beserta data.token_baru dan menghanguskan token lama."
                     },
                     "response": []
                 }
@@ -1158,11 +1198,15 @@
                                 "type": "text/javascript",
                                 "exec": [
                                     "pm.test('Status HTTP harus 200 OK', function () { pm.response.to.have.status(200); });",
-                                    "pm.test('Statistik dasbor lengkap dikembalikan', function () {",
+                                    "pm.test('Statistik dasbor lengkap dikembalikan (read-only tanpa pendapatan)', function () {",
                                     "    const isi = pm.response.json();",
                                     "    pm.expect(isi.status).to.eql('berhasil');",
                                     "    pm.expect(isi.data).to.have.property('jumlah_destinasi');",
-                                    "    pm.expect(isi.data).to.have.property('total_pendapatan');",
+                                    "    pm.expect(isi.data).to.have.property('jumlah_pengguna');",
+                                    "    pm.expect(isi.data.ringkasan_reservasi).to.be.an('object');",
+                                    "    pm.expect(isi.data.ringkasan_reservasi).to.have.property('total');",
+                                    "    pm.expect(isi.data.ringkasan_reservasi).to.have.property('aktif');",
+                                    "    pm.expect(isi.data.ringkasan_reservasi).to.have.property('kadaluarsa');",
                                     "});"
                                 ]
                             }
@@ -1192,7 +1236,7 @@
                                 "statistik"
                             ]
                         },
-                        "description": "Mengambil ringkasan statistik pendapatan, jumlah pemesanan, destinasi, pengguna, dan ulasan terbaru untuk Dasbor Admin."
+                        "description": "Mengambil ringkasan jumlah destinasi, pengguna, statistik data reservasi (total, aktif, kadaluarsa), dan ulasan terbaru untuk Dasbor Admin (read-only tanpa nominal pendapatan)."
                     },
                     "response": []
                 },
@@ -1205,9 +1249,10 @@
                                 "type": "text/javascript",
                                 "exec": [
                                     "pm.test('Status HTTP harus 200 OK', function () { pm.response.to.have.status(200); });",
-                                    "pm.test('Respons memuat daftar dan paginasi', function () {",
+                                    "pm.test('Respons memuat ringkasan, daftar, dan paginasi', function () {",
                                     "    const isi = pm.response.json();",
                                     "    pm.expect(isi.status).to.eql('berhasil');",
+                                    "    pm.expect(isi.data.ringkasan).to.be.an('object');",
                                     "    pm.expect(isi.data.daftar).to.be.an('array');",
                                     "    pm.expect(isi.data.paginasi).to.be.an('object');",
                                     "});"
@@ -1245,7 +1290,7 @@
                                 }
                             ]
                         },
-                        "description": "Mengambil daftar transaksi pemesanan untuk Panel Admin."
+                        "description": "Mengambil data reservasi / minat kunjungan (read-only) untuk Panel Admin beserta ringkasan aktif/kadaluarsa."
                     },
                     "response": []
                 },
