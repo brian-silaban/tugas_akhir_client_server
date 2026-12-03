@@ -102,8 +102,8 @@
             ]
         },
         {
-            "name": "02 - API Publik Wisata Sumut (Untuk 4 Kelompok Mitra)",
-            "description": "Endpoint publik yang dapat langsung dikonsumsi oleh kelompok Penyedia Tur Guide, Kuliner/Rumah Makan, Penginapan, dan Transportasi.",
+            "name": "02 - API Publik Wisata Sumut (Untuk Kelompok Mitra)",
+            "description": "Endpoint publik yang dapat langsung dikonsumsi oleh kelompok Kuliner/Rumah Makan, Penginapan, dan Transportasi.",
             "item": [
                 {
                     "name": "Daftar Katalog Destinasi (Paginasi Default)",
@@ -201,7 +201,7 @@
                                 }
                             ]
                         },
-                        "description": "Endpoint utama yang dibagikan ke kelompok Tur Guide, Kuliner, Penginapan, dan Transportasi untuk mengambil wisata terdekat berdasarkan kota/kabupaten."
+                        "description": "Endpoint utama yang dibagikan ke kelompok Kuliner, Penginapan, dan Transportasi untuk mengambil wisata terdekat berdasarkan kota/kabupaten."
                     },
                     "response": []
                 },

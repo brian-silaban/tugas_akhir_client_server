@@ -21,7 +21,6 @@ class MitraRekomendasiController extends BaseController
         'transportasi',
         'kuliner',
         'penginapan',
-        'tur_guide',
     ];
 
     /**

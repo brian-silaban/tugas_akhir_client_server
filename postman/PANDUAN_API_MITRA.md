@@ -1,10 +1,9 @@
-# Panduan Integrasi REST API JejakSumut (Untuk 4 Kelompok Mitra)
+# Panduan Integrasi REST API JejakSumut (Untuk Kelompok Mitra)
 
-Dokumen ini menjadi panduan pertukaran data **JSON REST API** antara platform wisata Sumatera Utara **JejakSumut** dengan 4 kelompok mitra di kelas:
-1. **Penyedia Tur Guide**
-2. **Kuliner / Rumah Makan**
-3. **Penginapan**
-4. **Transportasi**
+Dokumen ini menjadi panduan pertukaran data **JSON REST API** antara platform wisata Sumatera Utara **JejakSumut** dengan 3 kelompok mitra di kelas:
+1. **Kuliner / Rumah Makan**
+2. **Penginapan**
+3. **Transportasi**
 
 ---
 
@@ -99,7 +98,6 @@ Pada halaman Detail Destinasi, aplikasi Frontend JejakSumut (`LayananApiMitra.ph
 GET <URL_API_MITRA>?kota=<nama_kota>
 ```
 Contoh panggilan dari JejakSumut:
-- `GET http://<host-mitra>/api/tur_guide?kota=Samosir`
 - `GET http://<host-mitra>/api/kuliner?kota=Medan`
 - `GET http://<host-mitra>/api/penginapan?kota=Karo`
 - `GET http://<host-mitra>/api/transportasi?kota=Langkat`
@@ -132,7 +130,7 @@ Contoh panggilan dari JejakSumut:
 ```
 *(Catatan kontrak untuk **Peta Hybrid** & **Validasi Koordinat**:
 - Sertakan field `nama`, `kategori`, `deskripsi`, `latitude`, `longitude`, `kontak`, dan `foto_url` (atau `foto`).
-- Untuk **Tour Guide** & **Transportasi**, isi `latitude` & `longitude` dengan koordinat **Titik Kumpul / Basecamp / Terminal / Stasiun**.
+- Untuk **Transportasi**, isi `latitude` & `longitude` dengan koordinat **Titik Kumpul / Basecamp / Terminal / Stasiun**.
 - Batas waktu permintaan ke API mitra diset `5–6 detik` secara paralel melalui proxy CI4 `Promise.allSettled()`. Adapter kami tetap mendukung variasi key pembungkus seperti `items`, `results`, `hasil`, atau array langsung, serta variasi nama kolom seperti `tarif`/`harga_mulai` atau `nama_paket`/`nama_hotel`.)*
 
 ---

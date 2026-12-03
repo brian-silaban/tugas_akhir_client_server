@@ -46,7 +46,7 @@ Pada halaman **`/destinasi/{slug}`**, gulir ke seksi **"Layanan Mitra Sekitar ..
    - Centang atau hapus centang **checkbox pada masing-masing kartu mitra**, gunakan checkbox master **Pilih semua** (dengan state *indeterminate* otomatis saat sebagian terpilih), atau klik **Hapus semua pilihan**.
    - Klik nama/kartu mitra untuk memfokuskan peta dan membuka kartu popup tanpa memunculkan pin lain; arahkan kursor (*hover*) untuk melihat sorotan sinkron antara daftar dan pin.
 4. **Kotak Legenda Warna Pin & Pusat Destinasi**:
-   - Tunjukkan kotak **Keterangan Pin** di pojok kiri bawah peta: **Hijau** (Wisata), **Oranye** (Kuliner), **Biru** (Penginapan), **Ungu** (Transportasi), **Kuning** (Tour Guide).
+   - Tunjukkan kotak **Keterangan Pin** di pojok kiri bawah peta: **Hijau** (Wisata), **Oranye** (Kuliner), **Biru** (Penginapan), **Ungu** (Transportasi).
    - Klik **Pusat Destinasi** untuk mengembalikan titik pusat dan kamera peta ke titik wisata utama.
 
 ---

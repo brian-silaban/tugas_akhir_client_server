@@ -8,7 +8,7 @@ Dosen Penguji: **Donny Sanjaya, M.Kom.**
 
 ## 1. Gambaran Umum & Pembagian Modul Kelompok
 
-**JejakSumut** adalah sistem berbasis arsitektur **Client-Server terpisah** untuk eksplorasi destinasi wisata di Provinsi Sumatera Utara (336 objek wisata berkoordinat GPS di 31 dari 33 kabupaten/kota), pemesanan E-Ticket elektronik, ulasan wisatawan, pengelolaan destinasi oleh administrator, serta integrasi lintas-layanan melalui REST API dengan 4 kelompok mitra (Transportasi, Kuliner, Penginapan, dan Tur Guide).
+**JejakSumut** adalah sistem berbasis arsitektur **Client-Server terpisah** untuk eksplorasi destinasi wisata di Provinsi Sumatera Utara (336 objek wisata berkoordinat GPS di 31 dari 33 kabupaten/kota), pemesanan E-Ticket elektronik, ulasan wisatawan, pengelolaan destinasi oleh administrator, serta integrasi lintas-layanan melalui REST API dengan 3 kelompok mitra (Transportasi, Kuliner, dan Penginapan).
 
 | Modul | Fokus Utama | Direktori / Komponen Kunci |
 | :--- | :--- | :--- |
@@ -30,7 +30,7 @@ flowchart LR
     C2["Aplikasi Client 2\nPanel Pengelola / Admin\n(CI4 Frontend · Port 8086)"]
     API["Web API Server\nJejakSumut REST API v1\n(CI4 Backend · Port 8080)"]
     DB[("Database Server\nPostgreSQL jejaksumut_db\n(Cloud VM Azure · Port 5432)")]
-    MITRA["4 REST API Kelompok Mitra\n(Transportasi, Kuliner,\nPenginapan, Tur Guide)"]
+    MITRA["3 REST API Kelompok Mitra\n(Transportasi, Kuliner,\nPenginapan)"]
 
     C1 -- "HTTP/JSON + Bearer Token" --> API
     C2 -- "HTTP/JSON + Bearer Token Admin" --> API

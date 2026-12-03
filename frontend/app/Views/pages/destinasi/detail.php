@@ -280,7 +280,7 @@ $versiJsHybrid     = $ambilVersiAset('js/peta-mitra-hybrid.js');
                     <section class="mt-12 pt-8 border-t border-surface-variant/50">
                         <h2 class="font-headline-md text-headline-md text-on-surface">Rekomendasi Mitra Sekitar <?= esc($destinasi['kota'] ?? 'Lokasi') ?></h2>
                         <p class="font-body-md text-body-md text-on-surface-variant mt-1">
-                            Slot integrasi REST API kelompok Tur Guide, Kuliner, Penginapan, dan Transportasi siap disambungkan pada modul Anggota 2.
+                            Slot integrasi REST API kelompok Kuliner, Penginapan, dan Transportasi siap disambungkan pada modul Anggota 2.
                         </p>
                     </section>
                 <?php endif; ?>

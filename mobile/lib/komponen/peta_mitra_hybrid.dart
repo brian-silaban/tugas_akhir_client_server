@@ -625,8 +625,6 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
         return WarnaJejakSumut.aksenTerakota;
       case 'penginapan':
         return WarnaJejakSumut.sekunderHutan;
-      case 'tur_guide':
-        return WarnaJejakSumut.amberRating;
       default:
         return WarnaJejakSumut.primerTeal;
     }
@@ -640,8 +638,6 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
         return Icons.restaurant_rounded;
       case 'penginapan':
         return Icons.hotel_rounded;
-      case 'tur_guide':
-        return Icons.tour_rounded;
       default:
         return Icons.place_rounded;
     }
@@ -688,7 +684,7 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
                     ),
                     const SizedBox(height: 3),
                     const Text(
-                      'Eksplorasi transportasi, kuliner, penginapan, dan tur guide di sekitar destinasi.',
+                      'Eksplorasi transportasi, kuliner, dan penginapan di sekitar destinasi.',
                       style: TextStyle(
                         fontSize: 13,
                         color: WarnaJejakSumut.teksSekunder,
