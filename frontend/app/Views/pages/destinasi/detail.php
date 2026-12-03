@@ -14,11 +14,13 @@ $ambilVersiAset = static function (string $jalurRelatif): string {
     return (string) time();
 };
 
-$versiCssLeaflet = $ambilVersiAset('css/leaflet.css');
-$versiJsLeaflet  = $ambilVersiAset('js/leaflet.js');
-$versiJsHybrid   = $ambilVersiAset('js/peta-mitra-hybrid.js');
+$versiCssLeaflet   = $ambilVersiAset('css/leaflet.css');
+$versiCssPetaMitra = $ambilVersiAset('css/peta-mitra.css');
+$versiJsLeaflet    = $ambilVersiAset('js/leaflet.js');
+$versiJsHybrid     = $ambilVersiAset('js/peta-mitra-hybrid.js');
 ?>
 <link rel="stylesheet" href="<?= base_url('css/leaflet.css?v=' . $versiCssLeaflet) ?>" />
+<link rel="stylesheet" href="<?= base_url('css/peta-mitra.css?v=' . $versiCssPetaMitra) ?>" />
 <script src="<?= base_url('js/leaflet.js?v=' . $versiJsLeaflet) ?>" defer></script>
 <script src="<?= base_url('js/peta-mitra-hybrid.js?v=' . $versiJsHybrid) ?>" defer></script>
 <?= $this->endSection() ?>
