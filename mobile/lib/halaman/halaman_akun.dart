@@ -5,6 +5,7 @@ import '../inti/pengelola_sesi.dart';
 import '../inti/tema_jejaksumut.dart';
 import '../layanan/layanan_api_backend.dart';
 import '../layanan/pengecualian_api.dart';
+import 'admin/dialog_pengaturan_server_admin.dart';
 import 'halaman_daftar.dart';
 import 'halaman_masuk.dart';
 
@@ -26,7 +27,11 @@ class HalamanAkun extends StatelessWidget {
     final pengguna = pengelolaSesi.pengguna;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Akun & Pengaturan')),
+      appBar: AppBar(
+        title: Text(
+          pengelolaSesi.apakahAdmin ? 'Akun & Pengaturan Admin' : 'Akun Saya',
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -197,26 +202,32 @@ class HalamanAkun extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 14),
-          Card(
-            child: ListTile(
-              leading: const Icon(
-                Icons.dns_outlined,
-                color: WarnaJejakSumut.primerTeal,
+          if (pengelolaSesi.apakahAdmin) ...[
+            const SizedBox(height: 14),
+            Card(
+              child: ListTile(
+                leading: const Icon(
+                  Icons.dns_outlined,
+                  color: WarnaJejakSumut.primerTeal,
+                ),
+                title: const Text(
+                  'Pengaturan Server API & Mitra',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  'Backend: ${konfigurasiServer.urlApiBackend}\nProxy Mitra: ${konfigurasiServer.urlFrontendMitra}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                isThreeLine: true,
+                trailing: const Icon(Icons.edit_outlined),
+                onTap: () => tampilkanDialogPengaturanServerAdmin(
+                  context: context,
+                  konfigurasiServer: konfigurasiServer,
+                  layananBackend: layananBackend,
+                ),
               ),
-              title: const Text(
-                'Pengaturan Server API & Mitra',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(
-                'Backend: ${konfigurasiServer.urlApiBackend}\nProxy Mitra: ${konfigurasiServer.urlFrontendMitra}',
-                style: const TextStyle(fontSize: 12),
-              ),
-              isThreeLine: true,
-              trailing: const Icon(Icons.edit_outlined),
-              onTap: () => _bukaDialogPengaturanServer(context),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -326,135 +337,6 @@ class HalamanAkun extends StatelessWidget {
                             });
                           }
                         },
-                  child: const Text('Simpan'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Future<void> _bukaDialogPengaturanServer(BuildContext context) async {
-    final kontrolBackend = TextEditingController(
-      text: konfigurasiServer.urlApiBackend,
-    );
-    final kontrolFrontend = TextEditingController(
-      text: konfigurasiServer.urlFrontendMitra,
-    );
-    String? statusTes;
-    bool sedangTes = false;
-
-    await showDialog<void>(
-      context: context,
-      builder: (konteksDialog) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Pengaturan Server API'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      controller: kontrolBackend,
-                      decoration: const InputDecoration(
-                        labelText: 'URL Backend REST API',
-                        hintText: 'https://api-jejaksumut.vulnera.web.id/api/v1',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: kontrolFrontend,
-                      decoration: const InputDecoration(
-                        labelText: 'URL Frontend / Proxy Mitra',
-                        hintText: 'https://jejaksumut.vulnera.web.id',
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    if (statusTes != null)
-                      Text(
-                        statusTes!,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: statusTes!.startsWith('Terhubung')
-                              ? WarnaJejakSumut.aktifTeks
-                              : WarnaJejakSumut.kadaluarsaTeks,
-                        ),
-                      ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        TextButton(
-                          onPressed: () {
-                            kontrolBackend.text =
-                                KonfigurasiServer.urlApiBackendBawaan;
-                            kontrolFrontend.text =
-                                KonfigurasiServer.urlFrontendMitraBawaan;
-                          },
-                          child: const Text('Default Cloud'),
-                        ),
-                        const Spacer(),
-                        OutlinedButton(
-                          onPressed: sedangTes
-                              ? null
-                              : () async {
-                                  setDialogState(() {
-                                    sedangTes = true;
-                                    statusTes = null;
-                                  });
-                                  await konfigurasiServer.simpanKonfigurasi(
-                                    urlBackend: kontrolBackend.text,
-                                    urlFrontend: kontrolFrontend.text,
-                                  );
-                                  final terhubung = await layananBackend
-                                      .cekKoneksiServer();
-                                  setDialogState(() {
-                                    sedangTes = false;
-                                    statusTes = terhubung
-                                        ? 'Terhubung dengan baik ke server Backend.'
-                                        : 'Gagal menghubungi server Backend.';
-                                  });
-                                },
-                          child: sedangTes
-                              ? const SizedBox(
-                                  width: 15,
-                                  height: 15,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Text('Tes Koneksi'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(konteksDialog).pop(),
-                  child: const Text('Tutup'),
-                ),
-                FilledButton(
-                  onPressed: () async {
-                    await konfigurasiServer.simpanKonfigurasi(
-                      urlBackend: kontrolBackend.text,
-                      urlFrontend: kontrolFrontend.text,
-                    );
-                    if (context.mounted) {
-                      Navigator.of(konteksDialog).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Konfigurasi server API disimpan.'),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    }
-                  },
                   child: const Text('Simpan'),
                 ),
               ],

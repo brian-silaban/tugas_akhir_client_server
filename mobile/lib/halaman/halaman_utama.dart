@@ -94,6 +94,7 @@ class _HalamanUtamaState extends State<HalamanUtama> {
         ? <Widget>[
             HalamanDasborAdmin(
               layananBackend: _layananBackend,
+              konfigurasiServer: widget.konfigurasiServer,
               onBukaKelolaDestinasi: () => setState(() => _indeksTab = 1),
               onBukaDataReservasi: () => setState(() => _indeksTab = 2),
               onBukaModerasiUlasan: () => setState(() => _indeksTab = 3),

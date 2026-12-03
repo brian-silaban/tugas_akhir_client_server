@@ -217,15 +217,6 @@ class _HalamanMasukState extends State<HalamanMasuk> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  'Terhubung ke: ${widget.konfigurasiServer.urlApiBackend}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: WarnaJejakSumut.teksMetadata,
-                  ),
-                ),
               ],
             ),
           ),
