@@ -56,9 +56,9 @@ class AdminApiController extends BasisAdminApiController
             );
 
         if ($status === PemesananModel::STATUS_AKTIF) {
-            $kueri->where('status', PemesananModel::STATUS_AKTIF);
+            $kueri->where('tanggal_kunjungan >=', $hariIniWib);
         } elseif ($status === PemesananModel::STATUS_KADALUARSA) {
-            $kueri->where('status', PemesananModel::STATUS_KADALUARSA);
+            $kueri->where('tanggal_kunjungan <', $hariIniWib);
         }
 
         if ($kataKunci !== '') {
@@ -122,26 +122,22 @@ class AdminApiController extends BasisAdminApiController
 
     private function hitungRingkasanReservasi(): array
     {
-        $barisRingkasan = $this->koneksiAdmin()->query(
-            'SELECT status, COUNT(*) AS jumlah FROM v_ringkasan_pemesanan GROUP BY status'
-        )->getResultArray();
+        $hariIniWib = PemesananModel::tanggalHariIniWib();
+        $baris      = $this->koneksiAdmin()->query(
+            'SELECT
+                COUNT(*) AS total,
+                COALESCE(SUM(CASE WHEN tanggal_kunjungan >= ? THEN 1 ELSE 0 END), 0) AS aktif,
+                COALESCE(SUM(CASE WHEN tanggal_kunjungan < ? THEN 1 ELSE 0 END), 0) AS kadaluarsa
+             FROM v_ringkasan_pemesanan',
+            [$hariIniWib, $hariIniWib]
+        )->getRowArray();
 
-        $jumlahAktif      = 0;
-        $jumlahKadaluarsa = 0;
-
-        foreach ($barisRingkasan as $baris) {
-            $kodeStatus  = (string) ($baris['status'] ?? '');
-            $jumlahBaris = (int) ($baris['jumlah'] ?? 0);
-
-            if ($kodeStatus === PemesananModel::STATUS_AKTIF) {
-                $jumlahAktif = $jumlahBaris;
-            } elseif ($kodeStatus === PemesananModel::STATUS_KADALUARSA) {
-                $jumlahKadaluarsa = $jumlahBaris;
-            }
-        }
+        $jumlahAktif      = (int) ($baris['aktif'] ?? 0);
+        $jumlahKadaluarsa = (int) ($baris['kadaluarsa'] ?? 0);
+        $jumlahTotal      = (int) ($baris['total'] ?? ($jumlahAktif + $jumlahKadaluarsa));
 
         return [
-            'total'      => $jumlahAktif + $jumlahKadaluarsa,
+            'total'      => $jumlahTotal,
             'aktif'      => $jumlahAktif,
             'kadaluarsa' => $jumlahKadaluarsa,
         ];

@@ -99,6 +99,8 @@ class PemesananModel extends Model
             $hargaSatuan = (int) $dataDestinasi['harga_tiket'];
             $totalHarga  = $hargaSatuan * $jumlahPengunjung;
 
+            $statusSimpan = $this->ambilStatusSimpanUntukDatabase();
+
             $dataPemesananBaru = [
                 'kode_pemesanan'    => $kodePemesanan,
                 'id_pengguna'       => $idPengguna,
@@ -106,11 +108,16 @@ class PemesananModel extends Model
                 'tanggal_kunjungan' => $tanggalKunjungan,
                 'jumlah_pengunjung' => $jumlahPengunjung,
                 'total_harga'       => $totalHarga,
-                'status'            => self::STATUS_AKTIF,
+                'status'            => $statusSimpan,
             ];
 
             $berhasilSimpan = $this->insert($dataPemesananBaru, false);
             if ($berhasilSimpan === false) {
+                log_message('error', 'Gagal insert pemesanan: db={db} validasi={val}', [
+                    'db'  => json_encode($this->db->error(), JSON_UNESCAPED_UNICODE),
+                    'val' => json_encode($this->errors(), JSON_UNESCAPED_UNICODE),
+                ]);
+
                 throw new RuntimeException('Gagal menyimpan data pemesanan ke database.');
             }
 
@@ -158,10 +165,36 @@ class PemesananModel extends Model
                 throw new DomainException('Reservasi sudah kadaluarsa karena melewati tanggal kunjungan dan tidak dapat dibatalkan.');
             }
 
-            $berhasil = $this->db->query(
-                'CALL sp_batalkan_pemesanan_member(?, ?)',
-                [$idPemesanan, $idPengguna]
-            );
+            $prosedurTersedia = $this->db->query(
+                "SELECT 1 FROM pg_proc WHERE proname = 'sp_batalkan_pemesanan_member' LIMIT 1"
+            )->getRowArray();
+
+            if ($prosedurTersedia !== null) {
+                $berhasil = $this->db->query(
+                    'CALL sp_batalkan_pemesanan_member(?, ?)',
+                    [$idPemesanan, $idPengguna]
+                );
+            } else {
+                // Fallback aman bila server produksi belum menjalankan migrasi 000015
+                log_message('warning', 'Prosedur sp_batalkan_pemesanan_member belum ada; menjalankan pembatalan fallback.');
+                $barisKunci = $this->db->query(
+                    'SELECT id FROM pemesanan WHERE id = ? AND id_pengguna = ? FOR UPDATE',
+                    [$idPemesanan, $idPengguna]
+                )->getRowArray();
+
+                if ($barisKunci === null) {
+                    throw new DomainException('Data reservasi tidak ditemukan atau bukan milik akun Anda.');
+                }
+
+                $berhasil = $this->db->query(
+                    'DELETE FROM pemesanan WHERE id = ? AND id_pengguna = ?',
+                    [$idPemesanan, $idPengguna]
+                );
+                if (! $berhasil) {
+                    throw new RuntimeException('Prosedur pembatalan belum tersedia di database. Jalankan php spark migrate pada server backend.');
+                }
+            }
+
             if (! $berhasil || ! $this->db->transStatus()) {
                 throw new RuntimeException('Gagal menjalankan prosedur pembatalan reservasi.');
             }
@@ -343,5 +376,37 @@ class PemesananModel extends Model
         }
 
         return $this->ambilBerdasarkanKode(strtoupper($kunci));
+    }
+
+    /**
+     * Memeriksa constraint status pada tabel pemesanan PostgreSQL agar tetap kompatibel
+     * meskipun database produksi belum menjalankan migrasi 000015.
+     */
+    private function ambilStatusSimpanUntukDatabase(): string
+    {
+        try {
+            $barisConstraint = $this->db->query(
+                "SELECT pg_get_constraintdef(oid) AS definisi
+                 FROM pg_constraint
+                 WHERE conrelid = 'pemesanan'::regclass
+                   AND conname = 'chk_pemesanan_status'
+                 LIMIT 1"
+            )->getRowArray();
+
+            $definisi = (string) ($barisConstraint['definisi'] ?? '');
+            if ($definisi !== '' && ! str_contains($definisi, "'aktif'")) {
+                log_message(
+                    'warning',
+                    'Constraint chk_pemesanan_status masih memakai status lama ({def}); menyimpan sebagai menunggu sementara agar transaksi tidak gagal.',
+                    ['def' => $definisi]
+                );
+
+                return 'menunggu';
+            }
+        } catch (Throwable $kesalahan) {
+            log_message('warning', 'Gagal memeriksa constraint chk_pemesanan_status: ' . $kesalahan->getMessage());
+        }
+
+        return self::STATUS_AKTIF;
     }
 }

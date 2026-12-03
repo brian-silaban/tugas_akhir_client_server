@@ -48,9 +48,15 @@ class _HalamanDetailDestinasiState extends State<HalamanDetailDestinasi> {
   int _indeksGaleri = 0;
 
   // Pemesanan tiket berbayar
-  DateTime _tanggalKunjungan = DateTime.now();
+  late DateTime _tanggalKunjungan = _hariIniWib();
   int _jumlahPengunjung = 1;
   bool _sedangPesanTiket = false;
+  String? _pesanErrorPemesanan;
+
+  static DateTime _hariIniWib() {
+    final wib = DateTime.now().toUtc().add(const Duration(hours: 7));
+    return DateTime(wib.year, wib.month, wib.day);
+  }
 
   // Ulasan
   List<UlasanModel> _daftarUlasan = const [];
@@ -181,6 +187,11 @@ class _HalamanDetailDestinasiState extends State<HalamanDetailDestinasi> {
         );
       }
     } on PengecualianApi catch (err) {
+      if (mounted) {
+        setState(() {
+          _pesanErrorPemesanan = err.pesan;
+        });
+      }
       _tampilkanSnackBar(err.pesan);
     } finally {
       if (mounted) {
@@ -220,6 +231,7 @@ class _HalamanDetailDestinasiState extends State<HalamanDetailDestinasi> {
 
     setState(() {
       _sedangPesanTiket = true;
+      _pesanErrorPemesanan = null;
     });
 
     try {
@@ -252,6 +264,11 @@ class _HalamanDetailDestinasiState extends State<HalamanDetailDestinasi> {
         ),
       );
     } on PengecualianApi catch (err) {
+      if (mounted) {
+        setState(() {
+          _pesanErrorPemesanan = err.pesan;
+        });
+      }
       _tampilkanSnackBar(err.pesan);
     } finally {
       if (mounted) {
@@ -970,15 +987,19 @@ class _HalamanDetailDestinasiState extends State<HalamanDetailDestinasi> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: () async {
+                      final awalWib = _hariIniWib();
                       final dipilih = await showDatePicker(
                         context: context,
-                        initialDate: _tanggalKunjungan,
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                        initialDate: _tanggalKunjungan.isBefore(awalWib)
+                            ? awalWib
+                            : _tanggalKunjungan,
+                        firstDate: awalWib,
+                        lastDate: awalWib.add(const Duration(days: 365)),
                       );
                       if (dipilih != null) {
                         setState(() {
                           _tanggalKunjungan = dipilih;
+                          _pesanErrorPemesanan = null;
                         });
                       }
                     },
@@ -1032,6 +1053,41 @@ class _HalamanDetailDestinasiState extends State<HalamanDetailDestinasi> {
               ],
             ),
             const SizedBox(height: 12),
+            if (_pesanErrorPemesanan != null &&
+                _pesanErrorPemesanan!.isNotEmpty) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: WarnaJejakSumut.kadaluarsaLatar,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: WarnaJejakSumut.kadaluarsaTeks.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      size: 18,
+                      color: WarnaJejakSumut.kadaluarsaTeks,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _pesanErrorPemesanan!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: WarnaJejakSumut.kadaluarsaTeks,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             FilledButton.icon(
               onPressed: _sedangPesanTiket ? null : _prosesPesanTiket,
               icon: _sedangPesanTiket

@@ -33,7 +33,7 @@ class _HalamanReservasiAdminState extends State<HalamanReservasiAdmin> {
   String? _pesanError;
 
   String _filterStatus = ''; // '' = Semua | 'aktif' | 'kadaluarsa'
-  String _urutan = 'dibuat_terbaru';
+  String _urutan = 'terbaru';
 
   RingkasanReservasiModel _ringkasan = const RingkasanReservasiModel(
     total: 0,
@@ -188,23 +188,23 @@ class _HalamanReservasiAdminState extends State<HalamanReservasiAdmin> {
                       underline: const SizedBox.shrink(),
                       items: const [
                         DropdownMenuItem(
-                          value: 'dibuat_terbaru',
+                          value: 'terbaru',
                           child: Text('Terbaru dibuat'),
                         ),
                         DropdownMenuItem(
-                          value: 'tanggal_terbaru',
+                          value: 'tanggal_desc',
                           child: Text('Kunjungan terbaru'),
                         ),
                         DropdownMenuItem(
-                          value: 'tanggal_terlama',
+                          value: 'tanggal_asc',
                           child: Text('Kunjungan terlama'),
                         ),
                         DropdownMenuItem(
-                          value: 'nama_az',
+                          value: 'nama_asc',
                           child: Text('Nama A–Z'),
                         ),
                         DropdownMenuItem(
-                          value: 'status',
+                          value: 'status_asc',
                           child: Text('Status'),
                         ),
                       ],

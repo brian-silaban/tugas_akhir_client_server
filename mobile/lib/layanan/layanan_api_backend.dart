@@ -641,7 +641,7 @@ class LayananApiBackend {
   Future<HasilReservasiAdmin> ambilDaftarReservasiAdmin({
     String status = '',
     String cari = '',
-    String urut = 'dibuat_terbaru',
+    String urut = 'terbaru',
     int halaman = 1,
     int batas = 15,
   }) async {
