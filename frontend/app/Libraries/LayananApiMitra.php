@@ -239,7 +239,7 @@ class LayananApiMitra
             $lngMentah      = (float) ($koordinatObj['garis_bujur'] ?? ($konteksDestinasi['garis_bujur'] ?? 0));
             $kunciKoordinat = number_format($latMentah, 2, '.', '') . ',' . number_format($lngMentah, 2, '.', '');
         }
-        $kunciCacheMitra = 'jejaksumut_mitra_rek_' . md5($kodeMitra . '|' . strtolower($kotaPencarian) . '|' . $batasAman . '|' . $kunciKoordinat);
+        $kunciCacheMitra = 'jejaksumut_mitra_rek_v2_' . md5($kodeMitra . '|' . strtolower($kotaPencarian) . '|' . $batasAman . '|' . $kunciKoordinat);
         $hasilDariCache  = $this->ambilDariCacheSingkat($kunciCacheMitra);
         if (is_array($hasilDariCache) && isset($hasilDariCache['kode_mitra'])) {
             return $hasilDariCache;
@@ -345,22 +345,25 @@ class LayananApiMitra
                         $daftarTernormalisasi   = $this->urutkanItemBerdasarkanJarak(
                             $daftarTernormalisasi,
                             $wisataLat,
-                            $wisataLng
+                            $wisataLng,
+                            $kodeMitra,
+                            'api_mitra'
                         );
 
                         $hasilLive = [
-                            'kode_mitra'        => $kodeMitra,
-                            'nama_layanan'      => $infoMitra['nama_layanan'],
-                            'ikon'              => $infoMitra['ikon'],
-                            'deskripsi_singkat' => $infoMitra['deskripsi_singkat'],
-                            'url_tujuan'        => $urlTujuan,
-                            'terhubung'         => true,
-                            'status_kode'       => $statusKode,
-                            'sumber_data'       => 'api_mitra',
-                            'label_sumber'      => 'Live API Mitra',
-                            'alasan_fallback'   => null,
-                            'waktu_respon_ms'   => $waktuResponMs,
-                            'daftar_item'       => $daftarTernormalisasi,
+                            'kode_mitra'               => $kodeMitra,
+                            'nama_layanan'             => $infoMitra['nama_layanan'],
+                            'ikon'                     => $infoMitra['ikon'],
+                            'deskripsi_singkat'        => $infoMitra['deskripsi_singkat'],
+                            'url_tujuan'               => $urlTujuan,
+                            'terhubung'                => true,
+                            'status_kode'              => $statusKode,
+                            'sumber_data'              => 'api_mitra',
+                            'label_sumber'             => 'Live API Mitra',
+                            'alasan_fallback'          => null,
+                            'waktu_respon_ms'          => $waktuResponMs,
+                            'jumlah_koordinat_invalid' => $this->hitungKoordinatInvalid($daftarTernormalisasi),
+                            'daftar_item'              => $daftarTernormalisasi,
                         ];
                         $this->simpanKeCacheSingkat($kunciCacheMitra, $hasilLive, 300);
 
@@ -386,18 +389,19 @@ class LayananApiMitra
 
             if ($daftarSimulasi !== []) {
                 $hasilFallback = [
-                    'kode_mitra'        => $kodeMitra,
-                    'nama_layanan'      => $infoMitra['nama_layanan'],
-                    'ikon'              => $infoMitra['ikon'],
-                    'deskripsi_singkat' => $infoMitra['deskripsi_singkat'],
-                    'url_tujuan'        => $urlTujuan,
-                    'terhubung'         => false,
-                    'status_kode'       => $statusKode,
-                    'sumber_data'       => 'simulasi_fallback',
-                    'label_sumber'      => 'Simulasi Fallback',
-                    'alasan_fallback'   => $alasanFallback,
-                    'waktu_respon_ms'   => $waktuResponMs,
-                    'daftar_item'       => $daftarSimulasi,
+                    'kode_mitra'               => $kodeMitra,
+                    'nama_layanan'             => $infoMitra['nama_layanan'],
+                    'ikon'                     => $infoMitra['ikon'],
+                    'deskripsi_singkat'        => $infoMitra['deskripsi_singkat'],
+                    'url_tujuan'               => $urlTujuan,
+                    'terhubung'                => false,
+                    'status_kode'              => $statusKode,
+                    'sumber_data'              => 'simulasi_fallback',
+                    'label_sumber'             => 'Simulasi Fallback',
+                    'alasan_fallback'          => $alasanFallback,
+                    'waktu_respon_ms'          => $waktuResponMs,
+                    'jumlah_koordinat_invalid' => $this->hitungKoordinatInvalid($daftarSimulasi),
+                    'daftar_item'              => $daftarSimulasi,
                 ];
                 // Negative cache 90 detik agar mitra yang sedang mati tidak menahan halaman berulang kali
                 $this->simpanKeCacheSingkat($kunciCacheMitra, $hasilFallback, 90);
@@ -407,18 +411,19 @@ class LayananApiMitra
         }
 
         $hasilKosong = [
-            'kode_mitra'        => $kodeMitra,
-            'nama_layanan'      => $infoMitra['nama_layanan'],
-            'ikon'              => $infoMitra['ikon'],
-            'deskripsi_singkat' => $infoMitra['deskripsi_singkat'],
-            'url_tujuan'        => $urlTujuan,
-            'terhubung'         => false,
-            'status_kode'       => $statusKode,
-            'sumber_data'       => 'tidak_tersedia',
-            'label_sumber'      => 'Tidak Tersedia',
-            'alasan_fallback'   => $alasanFallback,
-            'waktu_respon_ms'   => $waktuResponMs,
-            'daftar_item'       => [],
+            'kode_mitra'               => $kodeMitra,
+            'nama_layanan'             => $infoMitra['nama_layanan'],
+            'ikon'                     => $infoMitra['ikon'],
+            'deskripsi_singkat'        => $infoMitra['deskripsi_singkat'],
+            'url_tujuan'               => $urlTujuan,
+            'terhubung'                => false,
+            'status_kode'              => $statusKode,
+            'sumber_data'              => 'tidak_tersedia',
+            'label_sumber'             => 'Tidak Tersedia',
+            'alasan_fallback'          => $alasanFallback,
+            'waktu_respon_ms'          => $waktuResponMs,
+            'jumlah_koordinat_invalid' => 0,
+            'daftar_item'              => [],
         ];
         $this->simpanKeCacheSingkat($kunciCacheMitra, $hasilKosong, 90);
 
@@ -574,14 +579,21 @@ class LayananApiMitra
                 continue;
             }
 
-            $idLokasi   = (int) ($barisLokasi['id'] ?? 0);
-            $namaLokasi = trim((string) ($barisLokasi['nama_lokasi'] ?? ''));
-            $lintang    = (float) ($barisLokasi['latitude'] ?? 0);
-            $bujur      = (float) ($barisLokasi['longitude'] ?? 0);
+            $idLokasi        = (int) ($barisLokasi['id'] ?? 0);
+            $namaLokasi      = trim((string) ($barisLokasi['nama_lokasi'] ?? ''));
+            $koordinatLokasi = $this->validasiKoordinat(
+                $barisLokasi['latitude'] ?? null,
+                $barisLokasi['longitude'] ?? null,
+                $namaLokasi !== '' ? $namaLokasi : 'Simpul Transportasi',
+                'transportasi_lokasi'
+            );
 
-            if ($idLokasi <= 0 || $namaLokasi === '') {
+            if ($idLokasi <= 0 || $namaLokasi === '' || $koordinatLokasi === null) {
                 continue;
             }
+
+            $lintang = $koordinatLokasi[0];
+            $bujur   = $koordinatLokasi[1];
 
             // Hilangkan entri duplikat dengan nama lokasi yang sama persis
             $kunciNama = strtolower($namaLokasi);
@@ -755,19 +767,25 @@ class LayananApiMitra
                 $namaTujuan = (string) ($ruteInfo['tujuan']['nama_lokasi'] ?? ($lokasiTujuanTerdekat['nama_lokasi'] ?? $kotaPencarian));
                 $jarakKm    = (float) ($ruteInfo['jarak_km'] ?? 0);
 
-                foreach ($hasilTarif['pilihan_transportasi'] as $opsi) {
+                foreach ($hasilTarif['pilihan_transportasi'] as $indeksOpsi => $opsi) {
                     if (! is_array($opsi) || count($daftarKartu) >= $batasItem) {
                         continue;
                     }
 
+                    $namaArmada      = trim((string) ($opsi['penyedia'] ?? 'Armada Mitra')) . ' (' . $namaTujuan . ')';
                     $koordinatSimpul = $this->validasiKoordinat(
                         $ruteInfo['tujuan']['latitude'] ?? ($lokasiTujuanTerdekat['latitude'] ?? null),
-                        $ruteInfo['tujuan']['longitude'] ?? ($lokasiTujuanTerdekat['longitude'] ?? null)
+                        $ruteInfo['tujuan']['longitude'] ?? ($lokasiTujuanTerdekat['longitude'] ?? null),
+                        $namaArmada,
+                        'transportasi_tarif'
                     );
+                    $jenisArmada     = trim((string) ($opsi['jenis_transport'] ?? 'Transportasi'));
+                    $jamBerlaku      = trim((string) ($opsi['jam_berlaku'] ?? '06:00 - 21:00'));
 
                     $daftarKartu[] = [
-                        'nama'            => trim((string) ($opsi['penyedia'] ?? 'Armada Mitra')) . ' (' . $namaTujuan . ')',
-                        'sub_label'       => trim((string) ($opsi['jenis_transport'] ?? 'Transportasi')),
+                        'id'              => 'tarif_' . ($opsi['id'] ?? ($idTujuanDefault . '_' . $indeksOpsi)),
+                        'nama'            => $namaArmada,
+                        'sub_label'       => $jenisArmada,
                         'kota'            => $kotaPencarian,
                         'alamat'          => $namaAsal . ' → ' . $namaTujuan . ' (' . number_format($jarakKm, 1, ',', '.') . ' km)',
                         'latitude'        => $koordinatSimpul[0] ?? null,
@@ -778,7 +796,10 @@ class LayananApiMitra
                         'satuan_harga'    => '/ perjalanan',
                         'rating'          => 4.8,
                         'jumlah_ulasan'   => 42,
-                        'kontak'          => 'Jadwal aktif ' . trim((string) ($opsi['jam_berlaku'] ?? '06:00 - 21:00')),
+                        'telepon'         => $this->ekstrakNomorTelepon($opsi),
+                        'kontak'          => 'Jadwal aktif ' . $jamBerlaku,
+                        'jam_operasional' => $jamBerlaku,
+                        'layanan'         => [$jenisArmada, 'Cek Tarif Online', $namaAsal . ' → ' . $namaTujuan],
                         'deskripsi'       => 'Tarif dihitung langsung dari REST API Transportasi (' . $jarakKm . ' km dari titik berangkat, jadwal 08:30).',
                         'foto'            => $this->ambilFotoBawaanMitra('transportasi'),
                         'url_eksternal'   => null,
@@ -871,24 +892,25 @@ class LayananApiMitra
             ];
         }
 
-        $daftarKartu = $this->urutkanItemBerdasarkanJarak($daftarKartu, $wisataLat, $wisataLng);
+        $daftarKartu = $this->urutkanItemBerdasarkanJarak($daftarKartu, $wisataLat, $wisataLng, 'transportasi', 'api_mitra');
 
         return [
             'berhasil' => true,
             'data'     => [
-                'kode_mitra'        => 'transportasi',
-                'nama_layanan'      => $infoMitra['nama_layanan'],
-                'ikon'              => $infoMitra['ikon'],
-                'deskripsi_singkat' => $infoMitra['deskripsi_singkat'],
-                'url_tujuan'        => $urlRekomLokal,
-                'endpoint_label'    => 'GET /api/transport/lokasi, /tarif & /rekomendasi-wisata',
-                'terhubung'         => true,
-                'status_kode'       => 200,
-                'sumber_data'       => 'api_mitra',
-                'label_sumber'      => 'Live API Mitra',
-                'alasan_fallback'   => null,
-                'waktu_respon_ms'   => $waktuResponMs,
-                'daftar_item'       => array_slice($daftarKartu, 0, $batasItem),
+                'kode_mitra'               => 'transportasi',
+                'nama_layanan'             => $infoMitra['nama_layanan'],
+                'ikon'                     => $infoMitra['ikon'],
+                'deskripsi_singkat'        => $infoMitra['deskripsi_singkat'],
+                'url_tujuan'               => $urlRekomLokal,
+                'endpoint_label'           => 'GET /api/transport/lokasi, /tarif & /rekomendasi-wisata',
+                'terhubung'                => true,
+                'status_kode'              => 200,
+                'sumber_data'              => 'api_mitra',
+                'label_sumber'             => 'Live API Mitra',
+                'alasan_fallback'          => null,
+                'waktu_respon_ms'          => $waktuResponMs,
+                'jumlah_koordinat_invalid' => $this->hitungKoordinatInvalid($daftarKartu),
+                'daftar_item'              => array_slice($daftarKartu, 0, $batasItem),
                 'data_transportasi' => [
                     'daftar_lokasi'        => $daftarLokasi,
                     'id_asal_default'      => $idAsalDefault,
@@ -939,7 +961,9 @@ class LayananApiMitra
             // Ambil koordinat simpul tiba (atau simpul berangkat / tujuan terdekat) untuk pin peta hybrid
             $koordinatSegmen = $this->validasiKoordinat(
                 $segmen['titik_tiba']['latitude'] ?? ($segmen['titik_berangkat']['latitude'] ?? ($lokasiTujuanDefault['latitude'] ?? null)),
-                $segmen['titik_tiba']['longitude'] ?? ($segmen['titik_berangkat']['longitude'] ?? ($lokasiTujuanDefault['longitude'] ?? null))
+                $segmen['titik_tiba']['longitude'] ?? ($segmen['titik_berangkat']['longitude'] ?? ($lokasiTujuanDefault['longitude'] ?? null)),
+                $penyedia . ' — ' . $labelAsal,
+                'transportasi_rekomendasi'
             );
 
             $jarakKeWisata = null;
@@ -949,9 +973,13 @@ class LayananApiMitra
                 $jarakKeWisata = $this->hitungJarakKm($wisataLat, $wisataLng, $koordinatSegmen[0], $koordinatSegmen[1]);
             }
 
+            $jenisArmada = trim((string) ($opsiPertama['jenis_transport'] ?? $jenisSegmen));
+            $teleponArmada = $this->ekstrakNomorTelepon($opsiPertama) ?? $this->ekstrakNomorTelepon($segmen);
+
             $daftarKartu[] = [
+                'id'              => 'rute_' . ($segmen['id'] ?? ($opsiPertama['id'] ?? substr(md5($penyedia . '|' . $titikBerangkat . '|' . $titikTiba), 0, 8))),
                 'nama'            => $penyedia . ' — ' . $labelAsal,
-                'sub_label'       => trim((string) ($opsiPertama['jenis_transport'] ?? $jenisSegmen)),
+                'sub_label'       => $jenisArmada,
                 'kota'            => $kotaPencarian,
                 'alamat'          => $titikBerangkat . ' → ' . $titikTiba . ' (' . number_format($jarakKm, 1, ',', '.') . ' km)',
                 'latitude'        => $koordinatSegmen[0] ?? null,
@@ -962,7 +990,10 @@ class LayananApiMitra
                 'satuan_harga'    => '/ perjalanan',
                 'rating'          => 4.8,
                 'jumlah_ulasan'   => 56,
+                'telepon'         => $teleponArmada,
                 'kontak'          => 'Jadwal aktif ' . $jamBerlaku,
+                'jam_operasional' => $jamBerlaku,
+                'layanan'         => array_values(array_unique(array_filter([$jenisArmada, $jenisSegmen]))),
                 'deskripsi'       => (string) ($segmen['deskripsi'] ?? 'Rekomendasi rute menuju objek wisata.'),
                 'foto'            => $this->ambilFotoBawaanMitra('transportasi'),
                 'url_eksternal'   => null,
@@ -1005,7 +1036,13 @@ class LayananApiMitra
 
         $kandidatSimpul = [];
         foreach ($lokasiSumut as $simpul) {
-            $koordinatSimpul = $this->validasiKoordinat($simpul['latitude'] ?? null, $simpul['longitude'] ?? null);
+            $namaSimpulLog   = trim((string) ($simpul['nama_lokasi'] ?? 'Simpul Transportasi'));
+            $koordinatSimpul = $this->validasiKoordinat(
+                $simpul['latitude'] ?? null,
+                $simpul['longitude'] ?? null,
+                $namaSimpulLog,
+                'transportasi_simpul'
+            );
             if ($koordinatSimpul === null) {
                 continue;
             }
@@ -1042,24 +1079,28 @@ class LayananApiMitra
             $alamatSimpul = trim((string) ($simpul['alamat'] ?? $namaSimpul));
 
             $daftarKartu[] = [
-                'nama'            => $namaSimpul,
-                'sub_label'       => ucfirst(strtolower($jenisSimpul)),
-                'kota'            => trim((string) ($simpul['kota'] ?? $kotaPencarian)),
-                'alamat'          => $alamatSimpul,
-                'latitude'        => $koordinatSimpul[0],
-                'longitude'       => $koordinatSimpul[1],
-                'koordinat_valid' => true,
-                'jarak_km'        => $kandidat['jarak_km'],
-                'harga'           => 0,
-                'satuan_harga'    => '',
-                'label_tarif'     => 'Titik Simpul',
+                'id'                => 'simpul_' . ($simpul['id'] ?? substr(md5($namaSimpul), 0, 8)),
+                'nama'              => $namaSimpul,
+                'sub_label'         => ucfirst(strtolower($jenisSimpul)),
+                'kota'              => trim((string) ($simpul['kota'] ?? $kotaPencarian)),
+                'alamat'            => $alamatSimpul,
+                'latitude'          => $koordinatSimpul[0],
+                'longitude'         => $koordinatSimpul[1],
+                'koordinat_valid'   => true,
+                'jarak_km'          => $kandidat['jarak_km'],
+                'harga'             => 0,
+                'satuan_harga'      => '',
+                'label_tarif'       => 'Titik Simpul',
                 'teks_harga_khusus' => 'Cek Tarif Rute di Atas',
-                'rating'          => 4.7,
-                'jumlah_ulasan'   => 24,
-                'kontak'          => 'Simpul resmi REST API Transportasi (' . number_format($kandidat['jarak_km'], 1, ',', '.') . ' km)',
-                'deskripsi'       => 'Titik naik/turun ' . $namaSimpul . ' yang terhubung dengan layanan rute antar-kota Sumatera Utara.',
-                'foto'            => $this->ambilFotoBawaanMitra('transportasi'),
-                'url_eksternal'   => null,
+                'rating'            => 4.7,
+                'jumlah_ulasan'     => 24,
+                'telepon'           => $this->ekstrakNomorTelepon($simpul),
+                'kontak'            => 'Simpul resmi REST API Transportasi (' . number_format($kandidat['jarak_km'], 1, ',', '.') . ' km)',
+                'jam_operasional'   => '05:00 - 22:00 WIB',
+                'layanan'           => array_values(array_unique(array_filter([ucfirst(strtolower($jenisSimpul)), 'Titik Naik/Turun', 'Rute Antar-Kota']))),
+                'deskripsi'         => 'Titik naik/turun ' . $namaSimpul . ' yang terhubung dengan layanan rute antar-kota Sumatera Utara.',
+                'foto'              => $this->ambilFotoBawaanMitra('transportasi'),
+                'url_eksternal'     => null,
             ];
 
             $namaTerpakai[$kunciNama]       = true;
@@ -1083,32 +1124,343 @@ class LayananApiMitra
 
     /**
      * Memvalidasi koordinat GPS numerik agar nilai kosong, NaN, atau di luar rentang bumi
-     * tidak membuat peta error.
+     * tidak membuat peta error, memperbaiki koordinat tertukar, serta mencatat penyebab ke log.
      *
      * @return array{0: float, 1: float}|null
      */
-    private function validasiKoordinat(mixed $lintangMentah, mixed $bujurMentah): ?array
-    {
-        if (! is_numeric($lintangMentah) || ! is_numeric($bujurMentah)) {
+    private function validasiKoordinat(
+        mixed $lintangMentah,
+        mixed $bujurMentah,
+        string $namaMitra = '',
+        string $sumberApi = ''
+    ): ?array {
+        $labelMitra  = trim($namaMitra) !== '' ? trim($namaMitra) : 'Mitra Tanpa Nama';
+        $labelSumber = trim($sumberApi) !== '' ? trim($sumberApi) : 'api_mitra';
+
+        $lintangTeks = is_scalar($lintangMentah) ? trim((string) $lintangMentah) : '';
+        $bujurTeks   = is_scalar($bujurMentah) ? trim((string) $bujurMentah) : '';
+
+        if ($lintangMentah === null || $bujurMentah === null
+            || is_bool($lintangMentah) || is_bool($bujurMentah)
+            || is_array($lintangMentah) || is_array($bujurMentah)
+            || $lintangTeks === '' || $bujurTeks === ''
+        ) {
+            $this->catatLogPeringatan(
+                "[LayananApiMitra] Koordinat tidak valid untuk '{$labelMitra}' (sumber: {$labelSumber}): penyebab=kosong, lat={$lintangTeks}, lng={$bujurTeks}"
+            );
             return null;
         }
 
-        $lintang = (float) $lintangMentah;
-        $bujur   = (float) $bujurMentah;
+        // Ubah pemisah desimal koma menjadi titik bila angka ditulis format lokal ("3,5952")
+        if (preg_match('/^-?\d+,\d+$/', $lintangTeks) === 1) {
+            $lintangTeks = str_replace(',', '.', $lintangTeks);
+        }
+        if (preg_match('/^-?\d+,\d+$/', $bujurTeks) === 1) {
+            $bujurTeks = str_replace(',', '.', $bujurTeks);
+        }
+
+        if (! is_numeric($lintangTeks) || ! is_numeric($bujurTeks)) {
+            $this->catatLogPeringatan(
+                "[LayananApiMitra] Koordinat tidak valid untuk '{$labelMitra}' (sumber: {$labelSumber}): penyebab=bukan angka, lat={$lintangTeks}, lng={$bujurTeks}"
+            );
+            return null;
+        }
+
+        $lintang = (float) $lintangTeks;
+        $bujur   = (float) $bujurTeks;
 
         if (! is_finite($lintang) || ! is_finite($bujur)) {
+            $this->catatLogPeringatan(
+                "[LayananApiMitra] Koordinat tidak valid untuk '{$labelMitra}' (sumber: {$labelSumber}): penyebab=nilai tidak hingga, lat={$lintangTeks}, lng={$bujurTeks}"
+            );
             return null;
+        }
+
+        // Deteksi otomatis apabila latitude dan longitude tertukar (misal lat=98.67, lng=3.59)
+        if (abs($lintang) > 90.0 && abs($lintang) <= 180.0 && abs($bujur) <= 90.0) {
+            $latAsli = $lintang;
+            $lngAsli = $bujur;
+            $lintang = $lngAsli;
+            $bujur   = $latAsli;
+            $this->catatLogPeringatan(
+                "[LayananApiMitra] Koordinat tertukar diperbaiki untuk '{$labelMitra}' (sumber: {$labelSumber}): ({$latAsli}, {$lngAsli}) -> ({$lintang}, {$bujur})"
+            );
         }
 
         if ($lintang < -90.0 || $lintang > 90.0 || $bujur < -180.0 || $bujur > 180.0) {
+            $this->catatLogPeringatan(
+                "[LayananApiMitra] Koordinat tidak valid untuk '{$labelMitra}' (sumber: {$labelSumber}): penyebab=di luar rentang bumi, lat={$lintang}, lng={$bujur}"
+            );
             return null;
         }
 
         if ($lintang === 0.0 || $bujur === 0.0) {
+            $this->catatLogPeringatan(
+                "[LayananApiMitra] Koordinat tidak valid untuk '{$labelMitra}' (sumber: {$labelSumber}): penyebab=bernilai nol, lat={$lintang}, lng={$bujur}"
+            );
             return null;
         }
 
         return [$lintang, $bujur];
+    }
+
+    /**
+     * Mencatat pesan peringatan ke log CodeIgniter 4 secara aman.
+     */
+    private function catatLogPeringatan(string $pesan): void
+    {
+        if (function_exists('log_message')) {
+            log_message('warning', $pesan);
+        }
+    }
+
+    /**
+     * Menghitung jumlah item yang tidak memiliki koordinat valid.
+     *
+     * @param list<array<string, mixed>> $daftarItem
+     */
+    private function hitungKoordinatInvalid(array $daftarItem): int
+    {
+        $jumlah = 0;
+        foreach ($daftarItem as $item) {
+            if (empty($item['koordinat_valid'])) {
+                $jumlah++;
+            }
+        }
+
+        return $jumlah;
+    }
+
+    /**
+     * Mengekstrak nomor telepon/WhatsApp asli dari payload mitra dan mengembalikan null bila tidak ada angka telepon.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function ekstrakNomorTelepon(array $data): ?string
+    {
+        $daftarKandidat = [
+            $data['telepon'] ?? null,
+            $data['no_telp'] ?? null,
+            $data['no_hp'] ?? null,
+            $data['whatsapp'] ?? null,
+            $data['no_wa'] ?? null,
+            $data['phone'] ?? null,
+            $data['kontak'] ?? null,
+        ];
+
+        foreach ($daftarKandidat as $kandidat) {
+            $teks = trim((string) ($kandidat ?? ''));
+            if ($teks === '') {
+                continue;
+            }
+
+            if (preg_match('/(?:\+?62|0)[\s.-]*(?:8|\d{2,3})[\d\s.-]{5,14}/', $teks, $hasil) === 1) {
+                $nomorBersih = trim((string) preg_replace('/\s+/', ' ', $hasil[0]));
+                if ($nomorBersih !== '') {
+                    return $nomorBersih;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Menentukan status buka/tutup berdasarkan field eksplisit API atau jam operasional WIB (Asia/Jakarta).
+     */
+    private function evaluasiStatusBuka(?string $jamOperasional, mixed $statusBukaMentah = null): ?bool
+    {
+        if (is_bool($statusBukaMentah)) {
+            return $statusBukaMentah;
+        }
+
+        if (is_int($statusBukaMentah)) {
+            return $statusBukaMentah === 1;
+        }
+
+        if (is_string($statusBukaMentah)) {
+            $teksStatus = strtolower(trim($statusBukaMentah));
+            if (in_array($teksStatus, ['buka', 'open', 'true', '1', 'ya', 'aktif'], true)) {
+                return true;
+            }
+            if (in_array($teksStatus, ['tutup', 'closed', 'false', '0', 'tidak'], true)) {
+                return false;
+            }
+        }
+
+        $teksJam = trim((string) ($jamOperasional ?? ''));
+        if ($teksJam === '') {
+            return null;
+        }
+
+        $teksKecil = strtolower($teksJam);
+        if (str_contains($teksKecil, '24 jam') || str_contains($teksKecil, '24/7')) {
+            return true;
+        }
+
+        $polaJam = '/(\d{1,2})[:.](\d{2})\s*(?:-|–|—|s\/d|sd|to)\s*(\d{1,2})[:.](\d{2})/i';
+        if (preg_match($polaJam, $teksJam, $cocok) !== 1) {
+            return null;
+        }
+
+        $jamBuka    = (int) $cocok[1];
+        $menitBuka  = (int) $cocok[2];
+        $jamTutup   = (int) $cocok[3];
+        $menitTutup = (int) $cocok[4];
+
+        if ($jamBuka > 23 || $menitBuka > 59 || $jamTutup > 24 || $menitTutup > 59) {
+            return null;
+        }
+
+        $menitMulai   = ($jamBuka * 60) + $menitBuka;
+        $menitSelesai = ($jamTutup * 60) + $menitTutup;
+
+        try {
+            $waktuWib      = new \DateTimeImmutable('now', new \DateTimeZone('Asia/Jakarta'));
+            $menitSekarang = ((int) $waktuWib->format('H') * 60) + (int) $waktuWib->format('i');
+        } catch (Throwable $kesalahan) {
+            return null;
+        }
+
+        if ($menitMulai === $menitSelesai) {
+            return true;
+        }
+
+        if ($menitSelesai > $menitMulai) {
+            return $menitSekarang >= $menitMulai && $menitSekarang < $menitSelesai;
+        }
+
+        // Jadwal melewati tengah malam (misal 17:00 - 01:00)
+        return $menitSekarang >= $menitMulai || $menitSekarang < $menitSelesai;
+    }
+
+    /**
+     * Mengekstrak daftar layanan/fasilitas menjadi array string pendek bebas duplikasi.
+     *
+     * @param array<string, mixed> $item
+     * @return list<string>
+     */
+    private function ekstrakDaftarLayanan(array $item): array
+    {
+        $kandidatLayanan = [];
+        $sumberMentah    = $item['layanan'] ?? ($item['fasilitas'] ?? ($item['services'] ?? ($item['amenities'] ?? null)));
+
+        if (is_array($sumberMentah)) {
+            foreach ($sumberMentah as $entri) {
+                if (is_string($entri) || is_numeric($entri)) {
+                    $kandidatLayanan[] = (string) $entri;
+                } elseif (is_array($entri) && isset($entri['nama'])) {
+                    $kandidatLayanan[] = (string) $entri['nama'];
+                }
+            }
+        } elseif (is_string($sumberMentah) && trim($sumberMentah) !== '') {
+            $potongan = preg_split('/[,;|]/', $sumberMentah);
+            if (is_array($potongan)) {
+                foreach ($potongan as $bagian) {
+                    $kandidatLayanan[] = $bagian;
+                }
+            }
+        }
+
+        $hasilBersih = [];
+        $sudahAda    = [];
+        foreach ($kandidatLayanan as $nilai) {
+            $teks = trim($nilai);
+            if ($teks === '') {
+                continue;
+            }
+            $kunci = strtolower($teks);
+            if (isset($sudahAda[$kunci])) {
+                continue;
+            }
+            $sudahAda[$kunci] = true;
+            $hasilBersih[]    = $teks;
+        }
+
+        return array_slice($hasilBersih, 0, 5);
+    }
+
+    /**
+     * Membuat ID gabungan unik (sumber:id_asli) agar tidak terjadi bentrok ID antar API.
+     *
+     * @param array<string, mixed> $item
+     */
+    private function buatIdGabunganMitra(string $kodeMitra, array $item, int $urutanFallback): string
+    {
+        $idMentah = trim((string) ($item['id'] ?? ($item['slug'] ?? ($item['kode'] ?? ''))));
+
+        if ($idMentah !== '' && str_starts_with($idMentah, $kodeMitra . ':')) {
+            return $idMentah;
+        }
+
+        if ($idMentah === '' || $idMentah === '0') {
+            $namaBasis   = strtolower(trim((string) ($item['nama'] ?? '')));
+            $alamatBasis = strtolower(trim((string) ($item['alamat'] ?? '')));
+            $idMentah    = substr(md5($namaBasis . '|' . $alamatBasis . '|' . $urutanFallback), 0, 8);
+        }
+
+        return $kodeMitra . ':' . $idMentah;
+    }
+
+    /**
+     * Memastikan setiap item memiliki seluruh field skema seragam sambil mempertahankan field lama.
+     *
+     * @param array<string, mixed> $item
+     * @return array<string, mixed>
+     */
+    private function lengkapiSkemaSeragamMitra(
+        array $item,
+        string $kodeMitra,
+        string $sumberData,
+        int $urutanFallback
+    ): array {
+        $labelKategoriMap = [
+            'transportasi' => 'Transportasi',
+            'kuliner'      => 'Kuliner',
+            'penginapan'   => 'Penginapan',
+            'tur_guide'    => 'Tour Guide',
+        ];
+
+        $jamRaw = $item['jam_operasional'] ?? ($item['jam_buka'] ?? null);
+        $jamOperasional = (is_string($jamRaw) && trim($jamRaw) !== '') ? trim($jamRaw) : null;
+        $statusBuka     = $this->evaluasiStatusBuka($jamOperasional, $item['status_buka'] ?? null);
+
+        $labelStatusBuka = null;
+        if ($statusBuka === true) {
+            $labelStatusBuka = 'Buka Sekarang';
+        } elseif ($statusBuka === false) {
+            $labelStatusBuka = 'Tutup';
+        }
+
+        $telepon    = $this->ekstrakNomorTelepon($item);
+        $fotoUtama  = trim((string) ($item['foto_url'] ?? ($item['foto'] ?? '')));
+        if ($fotoUtama === '') {
+            $fotoUtama = $this->ambilFotoBawaanMitra($kodeMitra);
+        }
+
+        $latNilai = isset($item['latitude']) && is_numeric($item['latitude']) ? (float) $item['latitude'] : null;
+        $lngNilai = isset($item['longitude']) && is_numeric($item['longitude']) ? (float) $item['longitude'] : null;
+
+        $daftarLayanan = $this->ekstrakDaftarLayanan($item);
+        if ($daftarLayanan === [] && ! empty($item['sub_label'])) {
+            $daftarLayanan = [trim((string) $item['sub_label'])];
+        }
+
+        $item['id']                = $this->buatIdGabunganMitra($kodeMitra, $item, $urutanFallback);
+        $item['sumber']            = $kodeMitra;
+        $item['sumber_api']        = $sumberData;
+        $item['kategori']          = $labelKategoriMap[$kodeMitra] ?? ($item['sub_label'] ?? 'Mitra');
+        $item['lat']               = $latNilai;
+        $item['lng']               = $lngNilai;
+        $item['telepon']           = $telepon;
+        $item['jam_operasional']   = $jamOperasional;
+        $item['status_buka']       = $statusBuka;
+        $item['label_status_buka'] = $labelStatusBuka;
+        $item['layanan']           = $daftarLayanan;
+        $item['foto']              = $fotoUtama;
+        $item['foto_url']          = $fotoUtama;
+
+        return $item;
     }
 
     /**
@@ -1135,15 +1487,24 @@ class LayananApiMitra
      * @param list<array<string, mixed>> $daftarItem
      * @return list<array<string, mixed>>
      */
-    private function urutkanItemBerdasarkanJarak(array $daftarItem, ?float $wisataLat, ?float $wisataLng): array
-    {
-        $koordinatWisataValid = $this->validasiKoordinat($wisataLat, $wisataLng);
+    private function urutkanItemBerdasarkanJarak(
+        array $daftarItem,
+        ?float $wisataLat,
+        ?float $wisataLng,
+        string $kodeMitra = '',
+        string $sumberApi = 'api_mitra'
+    ): array {
+        $koordinatWisataValid = $this->validasiKoordinat($wisataLat, $wisataLng, 'Destinasi Wisata', 'destinasi');
         $daftarTerolah        = [];
+        $sumberLog            = $kodeMitra !== '' ? ($kodeMitra . '_' . $sumberApi) : $sumberApi;
 
         foreach ($daftarItem as $indeksAsli => $item) {
+            $namaItem      = trim((string) ($item['nama'] ?? 'Mitra'));
             $koordinatItem = $this->validasiKoordinat(
-                $item['latitude'] ?? null,
-                $item['longitude'] ?? null
+                $item['latitude'] ?? ($item['lat'] ?? null),
+                $item['longitude'] ?? ($item['lng'] ?? null),
+                $namaItem,
+                $sumberLog
             );
 
             if ($koordinatItem !== null) {
@@ -1170,6 +1531,10 @@ class LayananApiMitra
                 $item['jarak_km']        = (isset($item['jarak_km']) && is_numeric($item['jarak_km']) && (float) $item['jarak_km'] >= 0)
                     ? round((float) $item['jarak_km'], 2)
                     : null;
+            }
+
+            if ($kodeMitra !== '') {
+                $item = $this->lengkapiSkemaSeragamMitra($item, $kodeMitra, $sumberApi, $indeksAsli);
             }
 
             $daftarTerolah[] = [
@@ -1209,7 +1574,9 @@ class LayananApiMitra
                 : [];
             $koordinatValid = $this->validasiKoordinat(
                 $koordinatBersarang['garis_lintang'] ?? ($konteksDestinasi['garis_lintang'] ?? null),
-                $koordinatBersarang['garis_bujur'] ?? ($konteksDestinasi['garis_bujur'] ?? null)
+                $koordinatBersarang['garis_bujur'] ?? ($konteksDestinasi['garis_bujur'] ?? null),
+                (string) ($konteksDestinasi['nama'] ?? 'Destinasi Wisata'),
+                'destinasi'
             );
 
             if ($koordinatValid !== null) {
@@ -1222,7 +1589,9 @@ class LayananApiMitra
             if (str_contains(strtolower($lokasi['nama_lokasi']), $kataKota)) {
                 $koordinatLokasi = $this->validasiKoordinat(
                     $lokasi['latitude'] ?? null,
-                    $lokasi['longitude'] ?? null
+                    $lokasi['longitude'] ?? null,
+                    (string) ($lokasi['nama_lokasi'] ?? $kotaPencarian),
+                    'transportasi_kota'
                 );
                 if ($koordinatLokasi !== null) {
                     return $koordinatLokasi;
@@ -1366,7 +1735,9 @@ class LayananApiMitra
             }
             $koordinatHotel = $this->validasiKoordinat(
                 $itemHotel['latitude'] ?? null,
-                $itemHotel['longitude'] ?? null
+                $itemHotel['longitude'] ?? null,
+                (string) ($itemHotel['nama'] ?? 'Hotel Mitra'),
+                'penginapan'
             );
             $jarakKm = null;
 
@@ -1399,25 +1770,26 @@ class LayananApiMitra
             );
         }
 
-        $daftarKartu = $this->urutkanItemBerdasarkanJarak($daftarKartu, $wisataLat, $wisataLng);
+        $daftarKartu = $this->urutkanItemBerdasarkanJarak($daftarKartu, $wisataLat, $wisataLng, 'penginapan', 'api_mitra');
 
         return [
             'berhasil' => true,
             'data'     => [
-                'kode_mitra'        => 'penginapan',
-                'nama_layanan'      => $infoMitra['nama_layanan'],
-                'ikon'              => $infoMitra['ikon'],
-                'deskripsi_singkat' => $apakahTransit
+                'kode_mitra'               => 'penginapan',
+                'nama_layanan'             => $infoMitra['nama_layanan'],
+                'ikon'                     => $infoMitra['ikon'],
+                'deskripsi_singkat'        => $apakahTransit
                     ? 'Pilihan hotel transit di Kota Medan dari mitra Singgah Medan sebelum melanjutkan perjalanan ke ' . $kotaPencarian . '.'
                     : 'Pilihan hotel terdekat di sekitar lokasi ' . $kotaPencarian . ' dari mitra Singgah Medan.',
-                'url_tujuan'        => $urlTujuan,
-                'terhubung'         => true,
-                'status_kode'       => 200,
-                'sumber_data'       => 'api_mitra',
-                'label_sumber'      => 'Live Mitra',
-                'alasan_fallback'   => null,
-                'waktu_respon_ms'   => $waktuResponMs,
-                'daftar_item'       => $daftarKartu,
+                'url_tujuan'               => $urlTujuan,
+                'terhubung'                => true,
+                'status_kode'              => 200,
+                'sumber_data'              => 'api_mitra',
+                'label_sumber'             => 'Live Mitra',
+                'alasan_fallback'          => null,
+                'waktu_respon_ms'          => $waktuResponMs,
+                'jumlah_koordinat_invalid' => $this->hitungKoordinatInvalid($daftarKartu),
+                'daftar_item'              => $daftarKartu,
                 'info_penginapan'   => [
                     'mode_transit'      => $apakahTransit,
                     'jarak_terdekat_km' => $jarakTerdekatKm < 9999.0 ? $jarakTerdekatKm : null,
@@ -1551,11 +1923,27 @@ class LayananApiMitra
 
         $koordinatHotel = $this->validasiKoordinat(
             $hotel['latitude'] ?? null,
-            $hotel['longitude'] ?? null
+            $hotel['longitude'] ?? null,
+            $namaHotel,
+            'penginapan'
         );
 
+        $jamOperasional = (string) $this->ambilNilaiPertama(
+            $hotel,
+            ['jam_operasional', 'jam_buka', 'operating_hours', 'check_in'],
+            'Resepsionis 24 Jam (Check-in 14:00)'
+        );
+        $daftarLayananHotel = $this->ekstrakDaftarLayanan($hotel);
+        if ($adaSarapan) {
+            array_unshift($daftarLayananHotel, 'Sarapan Tersedia');
+        }
+        if ($hotelTransit) {
+            $daftarLayananHotel[] = 'Hotel Transit Medan';
+        }
+        $daftarLayananHotel = array_values(array_unique(array_filter($daftarLayananHotel)));
+
         return [
-            'id'                => $idHotel,
+            'id'                => $idHotel > 0 ? $idHotel : $slugHotel,
             'nama'              => $namaHotel,
             'slug'              => $slugHotel,
             'sub_label'         => $subLabel,
@@ -1574,7 +1962,11 @@ class LayananApiMitra
             'teks_sarapan'      => $teksSarapan,
             'rating'            => $rating,
             'jumlah_ulasan'     => $ulasan,
+            'telepon'           => $this->ekstrakNomorTelepon($hotel),
             'kontak'            => $kontakTeks,
+            'jam_operasional'   => $jamOperasional,
+            'status_buka'       => $hotel['status_buka'] ?? ($hotel['is_open'] ?? null),
+            'layanan'           => $daftarLayananHotel,
             'deskripsi'         => $deskripsi,
             'foto'              => $fotoAman,
             'url_eksternal'     => $urlPublik,
@@ -1736,7 +2128,7 @@ class LayananApiMitra
             ];
         }
 
-        $daftarKartu = $this->urutkanItemBerdasarkanJarak($daftarKartu, $wisataLat, $wisataLng);
+        $daftarKartu = $this->urutkanItemBerdasarkanJarak($daftarKartu, $wisataLat, $wisataLng, 'kuliner', 'api_mitra');
 
         $deskripsiLayanan = $modeTransit
             ? 'Pilihan kuliner khas Kota Medan dari mitra Kuliner Khas Medan untuk persinggahan sebelum atau sesudah perjalanan ke ' . $kotaPencarian . '.'
@@ -1745,18 +2137,19 @@ class LayananApiMitra
         return [
             'berhasil' => true,
             'data'     => [
-                'kode_mitra'        => 'kuliner',
-                'nama_layanan'      => $infoMitra['nama_layanan'],
-                'ikon'              => $infoMitra['ikon'],
-                'deskripsi_singkat' => $deskripsiLayanan,
-                'url_tujuan'        => $urlTujuan,
-                'terhubung'         => true,
-                'status_kode'       => 200,
-                'sumber_data'       => 'api_mitra',
-                'label_sumber'      => 'Live Mitra',
-                'alasan_fallback'   => null,
-                'waktu_respon_ms'   => $waktuResponMs,
-                'daftar_item'       => $daftarKartu,
+                'kode_mitra'               => 'kuliner',
+                'nama_layanan'             => $infoMitra['nama_layanan'],
+                'ikon'                     => $infoMitra['ikon'],
+                'deskripsi_singkat'        => $deskripsiLayanan,
+                'url_tujuan'               => $urlTujuan,
+                'terhubung'                => true,
+                'status_kode'              => 200,
+                'sumber_data'              => 'api_mitra',
+                'label_sumber'             => 'Live Mitra',
+                'alasan_fallback'          => null,
+                'waktu_respon_ms'          => $waktuResponMs,
+                'jumlah_koordinat_invalid' => $this->hitungKoordinatInvalid($daftarKartu),
+                'daftar_item'              => $daftarKartu,
             ],
         ];
     }
@@ -1838,7 +2231,9 @@ class LayananApiMitra
         $lokasiRestoran    = is_array($restoran['lokasi'] ?? null) ? $restoran['lokasi'] : [];
         $koordinatRestoran = $this->validasiKoordinat(
             $lokasiRestoran['lat'] ?? ($lokasiRestoran['latitude'] ?? ($restoran['latitude'] ?? ($restoran['lat'] ?? null))),
-            $lokasiRestoran['lng'] ?? ($lokasiRestoran['longitude'] ?? ($restoran['longitude'] ?? ($restoran['lng'] ?? null)))
+            $lokasiRestoran['lng'] ?? ($lokasiRestoran['longitude'] ?? ($restoran['longitude'] ?? ($restoran['lng'] ?? null))),
+            $namaRestoran,
+            'kuliner'
         );
 
         $ratingWeb    = $restoran['rating_web'] ?? null;
@@ -1921,7 +2316,21 @@ class LayananApiMitra
             ? implode(' ', $bagianDeskripsi) . '.'
             : 'Pilihan kuliner khas Medan dari mitra Kuliner Khas Medan.';
 
+        $jamOperasional = (string) $this->ambilNilaiPertama(
+            $restoran,
+            ['jam_operasional', 'jam_buka', 'operating_hours', 'jam'],
+            ''
+        );
+        $layananKuliner = $this->ekstrakDaftarLayanan($restoran);
+        foreach ([$jenisMasakan, $kategori, $teksHalal] as $tagKuliner) {
+            if ($tagKuliner !== '') {
+                $layananKuliner[] = $tagKuliner;
+            }
+        }
+        $layananKuliner = array_values(array_unique(array_filter($layananKuliner)));
+
         return [
+            'id'                => $restoran['id'] ?? ($restoran['slug'] ?? substr(md5($namaRestoran . '|' . $alamat), 0, 8)),
             'nama'              => $namaRestoran,
             'sub_label'         => $subLabel,
             'kota'              => $kecamatan !== '' ? $kecamatan . ', Medan' : 'Medan',
@@ -1936,7 +2345,11 @@ class LayananApiMitra
             'teks_harga_khusus' => $teksHarga,
             'rating'            => $rating,
             'jumlah_ulasan'     => $jumlahUlasan,
+            'telepon'           => $this->ekstrakNomorTelepon($restoran),
             'kontak'            => $kontakTeks,
+            'jam_operasional'   => $jamOperasional !== '' ? $jamOperasional : null,
+            'status_buka'       => $restoran['status_buka'] ?? ($restoran['is_open'] ?? ($restoran['buka_sekarang'] ?? null)),
+            'layanan'           => $layananKuliner,
             'deskripsi'         => $deskripsi,
             'foto'              => $this->bangunUrlFotoKuliner($baseUrlApi, $restoran['foto'] ?? null),
             'url_eksternal'     => null,
@@ -1949,13 +2362,19 @@ class LayananApiMitra
 
     /**
      * Mengirim permintaan HTTP GET dengan timeout ketat ke endpoint kelompok mitra.
+     * Menyertakan retry otomatis untuk timeout/error 5xx serta pencatatan log pada kegagalan akhir.
      *
      * @return array<string, mixed>
      */
-    private function panggilEndpointMitra(string $urlTujuan, string $apiKey = '', ?int $batasWaktuKhusus = null): array
-    {
+    private function panggilEndpointMitra(
+        string $urlTujuan,
+        string $apiKey = '',
+        ?int $batasWaktuKhusus = null,
+        int $maksPercobaan = 2
+    ): array {
         $waktuMulai       = microtime(true);
         $timeoutAktif     = $batasWaktuKhusus !== null ? max(1, min(15, $batasWaktuKhusus)) : $this->batasWaktuDetik;
+        $batasPercobaan   = max(1, min(3, $maksPercobaan));
         $headerPermintaan = ['Accept' => 'application/json'];
 
         if ($apiKey !== '') {
@@ -1965,57 +2384,87 @@ class LayananApiMitra
             $headerPermintaan['ngrok-skip-browser-warning'] = 'true';
         }
 
-        try {
-            // Gunakan getShared = false agar instance cURL tiap mitra berdiri sendiri
-            $klienHttp     = Services::curlrequest([], null, null, false);
-            $respon        = $klienHttp->get($urlTujuan, [
-                'timeout'         => $timeoutAktif,
-                'connect_timeout' => $timeoutAktif,
-                'http_errors'     => false,
-                'headers'         => $headerPermintaan,
-            ]);
-            $waktuResponMs = (int) round((microtime(true) - $waktuMulai) * 1000);
-            $statusKode    = $respon->getStatusCode();
-            $isiJson       = json_decode((string) $respon->getBody(), true);
+        $hasilTerakhir = [
+            'berhasil'        => false,
+            'status_kode'     => 0,
+            'isi'             => [],
+            'pesan_error'     => 'Gagal menghubungi server mitra.',
+            'waktu_respon_ms' => 0,
+        ];
 
-            if (! is_array($isiJson)) {
-                return [
+        for ($percobaan = 1; $percobaan <= $batasPercobaan; $percobaan++) {
+            try {
+                // Gunakan getShared = false agar instance cURL tiap mitra berdiri sendiri
+                $klienHttp     = Services::curlrequest([], null, null, false);
+                $respon        = $klienHttp->get($urlTujuan, [
+                    'timeout'         => $timeoutAktif,
+                    'connect_timeout' => $timeoutAktif,
+                    'http_errors'     => false,
+                    'headers'         => $headerPermintaan,
+                ]);
+                $waktuResponMs = (int) round((microtime(true) - $waktuMulai) * 1000);
+                $statusKode    = $respon->getStatusCode();
+                $isiJson       = json_decode((string) $respon->getBody(), true);
+
+                if (! is_array($isiJson)) {
+                    $hasilTerakhir = [
+                        'berhasil'        => false,
+                        'status_kode'     => $statusKode,
+                        'isi'             => [],
+                        'pesan_error'     => 'Server mitra tidak mengembalikan format JSON yang valid.',
+                        'waktu_respon_ms' => $waktuResponMs,
+                    ];
+                } elseif ($statusKode < 200 || $statusKode >= 300) {
+                    $hasilTerakhir = [
+                        'berhasil'        => false,
+                        'status_kode'     => $statusKode,
+                        'isi'             => $isiJson,
+                        'pesan_error'     => 'Server mitra merespons dengan kode HTTP ' . $statusKode . '.',
+                        'waktu_respon_ms' => $waktuResponMs,
+                    ];
+                } else {
+                    return [
+                        'berhasil'        => true,
+                        'status_kode'     => $statusKode,
+                        'isi'             => $isiJson,
+                        'pesan_error'     => null,
+                        'waktu_respon_ms' => $waktuResponMs,
+                    ];
+                }
+
+                // Ulangi hanya untuk gangguan server sementara (HTTP 5xx)
+                $bolehUlang = $statusKode >= 500 && $percobaan < $batasPercobaan;
+                if ($bolehUlang) {
+                    usleep(250000);
+                    continue;
+                }
+                break;
+            } catch (Throwable $kesalahan) {
+                $waktuResponMs = (int) round((microtime(true) - $waktuMulai) * 1000);
+                $hasilTerakhir = [
                     'berhasil'        => false,
-                    'status_kode'     => $statusKode,
+                    'status_kode'     => 0,
                     'isi'             => [],
-                    'pesan_error'     => 'Server mitra tidak mengembalikan format JSON yang valid.',
+                    'pesan_error'     => 'Server mitra tidak aktif atau melewati batas waktu ' . $timeoutAktif . ' detik.',
                     'waktu_respon_ms' => $waktuResponMs,
                 ];
+
+                if ($percobaan < $batasPercobaan) {
+                    usleep(250000);
+                    continue;
+                }
             }
-
-            if ($statusKode < 200 || $statusKode >= 300) {
-                return [
-                    'berhasil'        => false,
-                    'status_kode'     => $statusKode,
-                    'isi'             => $isiJson,
-                    'pesan_error'     => 'Server mitra merespons dengan kode HTTP ' . $statusKode . '.',
-                    'waktu_respon_ms' => $waktuResponMs,
-                ];
-            }
-
-            return [
-                'berhasil'        => true,
-                'status_kode'     => $statusKode,
-                'isi'             => $isiJson,
-                'pesan_error'     => null,
-                'waktu_respon_ms' => $waktuResponMs,
-            ];
-        } catch (Throwable $kesalahan) {
-            $waktuResponMs = (int) round((microtime(true) - $waktuMulai) * 1000);
-
-            return [
-                'berhasil'        => false,
-                'status_kode'     => 0,
-                'isi'             => [],
-                'pesan_error'     => 'Server mitra tidak aktif atau melewati batas waktu ' . $timeoutAktif . ' detik.',
-                'waktu_respon_ms' => $waktuResponMs,
-            ];
         }
+
+        $komponenUrl = parse_url($urlTujuan);
+        $urlRingkas  = is_array($komponenUrl)
+            ? (($komponenUrl['scheme'] ?? 'https') . '://' . ($komponenUrl['host'] ?? '') . ($komponenUrl['path'] ?? ''))
+            : 'endpoint-mitra';
+        $this->catatLogPeringatan(
+            "[LayananApiMitra] Gagal memanggil {$urlRingkas} (HTTP {$hasilTerakhir['status_kode']}, {$batasPercobaan}x percobaan): {$hasilTerakhir['pesan_error']}"
+        );
+
+        return $hasilTerakhir;
     }
 
     /**
@@ -2149,10 +2598,17 @@ class LayananApiMitra
         $bujurMentah     = $this->ambilNilaiPertama($itemMentah, ['longitude', 'lng', 'lon', 'garis_bujur'], null)
             ?? $this->ambilNilaiPertama($lokasiNested, ['longitude', 'lng', 'lon', 'garis_bujur'], null)
             ?? $this->ambilNilaiPertama($koordinatNested, ['longitude', 'lng', 'lon', 'garis_bujur'], null);
-        $koordinatItem   = $this->validasiKoordinat($lintangMentah, $bujurMentah);
+        $koordinatItem   = $this->validasiKoordinat($lintangMentah, $bujurMentah, $nama, $infoMitra['kode_mitra']);
         $jarakMentah     = $itemMentah['jarak_km'] ?? null;
 
+        $jamOperasionalMentah = (string) $this->ambilNilaiPertama(
+            $itemMentah,
+            ['jam_operasional', 'jam_buka', 'operating_hours', 'jam'],
+            ''
+        );
+
         return [
+            'id'              => $itemMentah['id'] ?? ($itemMentah['slug'] ?? ($itemMentah['kode'] ?? null)),
             'nama'            => trim($nama),
             'sub_label'       => trim($subLabel),
             'kota'            => trim($kota),
@@ -2165,7 +2621,11 @@ class LayananApiMitra
             'satuan_harga'    => trim($satuanHarga),
             'rating'          => $rating,
             'jumlah_ulasan'   => $jumlahUlasan,
+            'telepon'         => $this->ekstrakNomorTelepon($itemMentah),
             'kontak'          => trim($kontak),
+            'jam_operasional' => trim($jamOperasionalMentah) !== '' ? trim($jamOperasionalMentah) : null,
+            'status_buka'     => $itemMentah['status_buka'] ?? ($itemMentah['is_open'] ?? ($itemMentah['buka_sekarang'] ?? null)),
+            'layanan'         => $this->ekstrakDaftarLayanan($itemMentah),
             'deskripsi'       => trim($deskripsi),
             'foto'            => $foto,
             'url_eksternal'   => $urlEksternalBersih,
@@ -2363,19 +2823,29 @@ class LayananApiMitra
                 : [];
             $koordinatWisata = $this->validasiKoordinat(
                 $koordinatBersarang['garis_lintang'] ?? ($konteksDestinasi['garis_lintang'] ?? null),
-                $koordinatBersarang['garis_bujur'] ?? ($konteksDestinasi['garis_bujur'] ?? null)
+                $koordinatBersarang['garis_bujur'] ?? ($konteksDestinasi['garis_bujur'] ?? null),
+                (string) ($konteksDestinasi['nama'] ?? 'Destinasi Wisata'),
+                'destinasi'
             );
         }
 
         $hasilTerformat = [];
-        foreach ($daftarItem as $item) {
+        foreach ($daftarItem as $indeksSim => $item) {
+            $namaItem      = (string) ($item['nama'] ?? 'Mitra Simulasi');
             $koordinatItem = $this->validasiKoordinat(
                 $item['latitude'] ?? null,
-                $item['longitude'] ?? null
+                $item['longitude'] ?? null,
+                $namaItem,
+                'simulasi_' . $kodeMitra
             );
 
+            $jamDefault = str_contains(strtolower($namaItem), 'sunrise')
+                ? '04:30 - 15:00 WIB'
+                : '07:00 - 18:00 WIB';
+
             $hasilTerformat[] = [
-                'nama'            => $item['nama'],
+                'id'              => $item['id'] ?? ('sim_' . ($indeksSim + 1) . '_' . substr(md5($namaItem), 0, 6)),
+                'nama'            => $namaItem,
                 'sub_label'       => $item['sub_label'],
                 'kota'            => $item['kota'] ?? $kotaPencarian,
                 'alamat'          => $item['alamat'],
@@ -2387,7 +2857,11 @@ class LayananApiMitra
                 'satuan_harga'    => $infoMitra['satuan_harga'],
                 'rating'          => (float) $item['rating'],
                 'jumlah_ulasan'   => (int) $item['jumlah_ulasan'],
+                'telepon'         => $this->ekstrakNomorTelepon($item),
                 'kontak'          => $item['kontak'],
+                'jam_operasional' => $item['jam_operasional'] ?? $jamDefault,
+                'status_buka'     => $item['status_buka'] ?? null,
+                'layanan'         => $item['layanan'] ?? [$item['sub_label'], 'Pemandu Lokal Berlisensi', 'Tur Privat / Rombongan'],
                 'deskripsi'       => $item['deskripsi'],
                 'foto'            => $item['foto'],
                 'url_eksternal'   => null,
@@ -2397,7 +2871,9 @@ class LayananApiMitra
         $hasilTerurut = $this->urutkanItemBerdasarkanJarak(
             $hasilTerformat,
             $koordinatWisata[0] ?? null,
-            $koordinatWisata[1] ?? null
+            $koordinatWisata[1] ?? null,
+            $kodeMitra,
+            'simulasi_fallback'
         );
 
         return array_slice($hasilTerurut, 0, $batasItem);

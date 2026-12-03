@@ -1,15 +1,14 @@
 /**
- * Peta Interaktif Hybrid (Leaflet.js), Multi-Filter Checkbox, Radius Layanan & Jalur Rute
+ * Peta Interaktif Hybrid (Leaflet.js), Marker Clustering, Radius Google Maps Style,
+ * Checkbox Per Item (Indeterminate), Multi-Moda Rute & Kartu Informatif Mitra
  *
  * Fitur utama:
- * 1. Mengambil data 4 kelompok mitra (Transportasi, Kuliner, Penginapan, Tur Guide) secara paralel
- *    melalui proxy CI4 memakai Promise.allSettled() sehingga kegagalan 1 mitra tidak mengganggu 3 lainnya.
- * 2. Memvalidasi seluruh koordinat masuk (numerik, rentang -90..90 / -180..180, bukan 0 atau kosong).
- * 3. Filter kotak ceklis multi-pilih: pengguna bisa mencentang 1, beberapa, atau semua kategori,
- *    dan pin peta serta daftar kartu di bawah langsung tersinkronisasi penuh.
- * 4. Radius layanan otomatis & interaktif ala Google Maps tanpa batasan zoom < 13.
- * 5. Jalur rute jalan raya (OSRM) dari destinasi wisata ke mitra saat pin atau kartu diklik,
- *    lengkap dengan kartu popup informatif (foto, badge, rating, tarif, rute, kontak, & aksi).
+ * 1. Pengambilan 4 API mitra secara paralel via Promise.allSettled() dengan isolasi error per API.
+ * 2. Tidak ada pembatas zoom (< 13); seluruh pin tampil di semua level zoom dengan Marker Clustering.
+ * 3. Titik pusat dinamis (Destinasi, Lokasi Saya, Pencarian Alamat, Pin Geser) + slider radius 1-50 km real-time.
+ * 4. Pemisahan 3 state: checked (checkbox per item & "Pilih semua" indeterminate), selected/focused, dan hover.
+ * 5. Rute OSRM multi-moda (Mobil, Motor, Jalan Kaki) + rute alternatif + peringatan eksplisit bila jalur gagal.
+ * 6. Kartu popup & daftar informatif (status buka/tutup, jam operasional, layanan, telepon, WA, rute, detail).
  *
  * Anggota 2 (Brian) — Integrasi Multi-API & Hybrid UI
  */
@@ -49,22 +48,6 @@
         },
     };
 
-    const warnaPerMitra = {
-        destinasi: konfigurasiKategoriPin.destinasi.warna,
-        kuliner: konfigurasiKategoriPin.kuliner.warna,
-        penginapan: konfigurasiKategoriPin.penginapan.warna,
-        transportasi: konfigurasiKategoriPin.transportasi.warna,
-        tur_guide: konfigurasiKategoriPin.tur_guide.warna,
-    };
-
-    const warnaTeksPinPerMitra = {
-        destinasi: konfigurasiKategoriPin.destinasi.warnaTeks,
-        kuliner: konfigurasiKategoriPin.kuliner.warnaTeks,
-        penginapan: konfigurasiKategoriPin.penginapan.warnaTeks,
-        transportasi: konfigurasiKategoriPin.transportasi.warnaTeks,
-        tur_guide: konfigurasiKategoriPin.tur_guide.warnaTeks,
-    };
-
     const ikonPerMitra = {
         destinasi: 'location_on',
         transportasi: 'directions_bus',
@@ -72,6 +55,12 @@
         penginapan: 'hotel',
         tur_guide: 'hiking',
     };
+
+    const daftarModaRute = [
+        { kode: 'mobil', label: 'Mobil', ikon: 'directions_car', maps: 'driving' },
+        { kode: 'motor', label: 'Motor', ikon: 'two_wheeler', maps: 'two-wheeler' },
+        { kode: 'jalan_kaki', label: 'Jalan Kaki', ikon: 'directions_walk', maps: 'walking' },
+    ];
 
     function normalisasiKodeMitra(nilaiMentah) {
         const teks = String(nilaiMentah || '').trim().toLowerCase();
@@ -96,7 +85,7 @@
     function formatRupiahJs(angka) {
         const nilai = Number(angka || 0);
         if (!Number.isFinite(nilai) || nilai <= 0) {
-            return 'Gratis';
+            return '';
         }
         return 'Rp ' + Math.round(nilai).toLocaleString('id-ID');
     }
@@ -129,6 +118,19 @@
         return '± ' + jam + ' jam ' + sisaMenit + ' mnt';
     }
 
+    function estimasiMenitDariJarak(jarakKm, moda) {
+        if (typeof jarakKm !== 'number' || !Number.isFinite(jarakKm) || jarakKm <= 0) {
+            return null;
+        }
+        let kecepatanKmh = 36;
+        if (moda === 'motor') {
+            kecepatanKmh = 42;
+        } else if (moda === 'jalan_kaki') {
+            kecepatanKmh = 4.8;
+        }
+        return Math.max(1, Math.round((jarakKm / kecepatanKmh) * 60));
+    }
+
     function buatSvgCadanganFoto(judulTeks) {
         const teksAman = String(judulTeks || 'JejakSumut').slice(0, 28).replace(/[<>&"']/g, '');
         const svg =
@@ -142,17 +144,15 @@
         return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
     }
 
-    /**
-     * Mengubah nomor kontak menjadi format WhatsApp internasional (08... -> 628...).
-     */
-    function formatNomorWhatsApp(dataMitra) {
+    function ekstrakNomorTeleponJs(dataMitra) {
         const daftarKandidat = [
+            dataMitra.telepon,
+            dataMitra.no_telp,
+            dataMitra.no_hp,
             dataMitra.whatsapp,
             dataMitra.no_wa,
+            dataMitra.phone,
             dataMitra.kontak,
-            dataMitra.no_telp,
-            dataMitra.telepon,
-            dataMitra.no_hp,
         ];
 
         for (let i = 0; i < daftarKandidat.length; i += 1) {
@@ -160,24 +160,47 @@
             if (!teks) {
                 continue;
             }
+            const hasilCocok = teks.match(/(?:\+?62|0)[\s.-]*(?:8|\d{2,3})[\d\s.-]{5,14}/);
+            if (hasilCocok) {
+                const teksBersih = hasilCocok[0].replace(/\s+/g, ' ').trim();
+                const tautanTel = teksBersih.replace(/[^\d+]/g, '');
+                if (tautanTel.length >= 7) {
+                    return { tampilan: teksBersih, tautan: tautanTel };
+                }
+            }
+        }
+        return null;
+    }
 
+    function formatNomorWhatsApp(dataMitra) {
+        const daftarKandidat = [
+            dataMitra.whatsapp,
+            dataMitra.no_wa,
+            dataMitra.telepon,
+            dataMitra.no_telp,
+            dataMitra.no_hp,
+            dataMitra.kontak,
+        ];
+
+        for (let i = 0; i < daftarKandidat.length; i += 1) {
+            const teks = String(daftarKandidat[i] || '').trim();
+            if (!teks) {
+                continue;
+            }
             const hasilCocok = teks.match(/(?:\+?62|0)[\s.-]*8[\d\s.-]{6,15}/);
             if (!hasilCocok) {
                 continue;
             }
-
             let angka = hasilCocok[0].replace(/\D/g, '');
             if (angka.startsWith('08')) {
                 angka = '62' + angka.slice(1);
             } else if (angka.startsWith('8')) {
                 angka = '62' + angka;
             }
-
             if (angka.length >= 10 && angka.length <= 15) {
                 return angka;
             }
         }
-
         return '';
     }
 
@@ -216,6 +239,52 @@
         return { baris: baris, teksEl: teks };
     }
 
+    function validasiKoordinatJs(latMentah, lngMentah) {
+        if (latMentah === null || latMentah === undefined || typeof latMentah === 'boolean' ||
+            lngMentah === null || lngMentah === undefined || typeof lngMentah === 'boolean') {
+            return null;
+        }
+
+        let teksLat = String(latMentah).trim();
+        let teksLng = String(lngMentah).trim();
+        if (teksLat === '' || teksLng === '') {
+            return null;
+        }
+
+        if (/^-?\d+,\d+$/.test(teksLat)) {
+            teksLat = teksLat.replace(',', '.');
+        }
+        if (/^-?\d+,\d+$/.test(teksLng)) {
+            teksLng = teksLng.replace(',', '.');
+        }
+
+        let lat = Number(teksLat);
+        let lng = Number(teksLng);
+
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+            return null;
+        }
+
+        // Perbaiki otomatis bila lat & lng tertukar (contoh: lat=98.67, lng=3.59)
+        if (Math.abs(lat) > 90 && Math.abs(lat) <= 180 && Math.abs(lng) <= 90) {
+            const sementara = lat;
+            lat = lng;
+            lng = sementara;
+        }
+
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+            return null;
+        }
+        if (lat === 0 || lng === 0) {
+            return null;
+        }
+
+        return { lat: lat, lng: lng };
+    }
+
+    // =========================================================================
+    // INISIALISASI KOMPONEN & REFERENSI ELEMEN DOM
+    // =========================================================================
     const wadahMitra = document.getElementById('bagian-rekomendasi-mitra');
     if (!wadahMitra) {
         return;
@@ -232,6 +301,7 @@
     const urlProxyMitra = String(konfigurasi.url_proxy_mitra || '').replace(/\/+$/, '');
     const urlProxyTarif = String(konfigurasi.url_proxy_tarif || '');
     const urlProxyRute = String(konfigurasi.url_proxy_rute || '');
+    const urlProxyCariAlamat = String(konfigurasi.url_proxy_cari_alamat || '');
     const kotaAktif = String(konfigurasi.kota || 'Sumatera Utara');
     const batasPerMitra = Number(konfigurasi.batas || 12);
     const infoDestinasi = konfigurasi.destinasi || {};
@@ -249,67 +319,98 @@
         }
     });
 
-    const daftarCheckboxMitra = wadahMitra.querySelectorAll('[data-filter-mitra]');
-    const daftarKotakMitra = wadahMitra.querySelectorAll('[data-kotak-mitra]');
-    const tombolPilihSemuaEl = document.getElementById('tombol-pilih-semua-mitra');
-    const infoStatusDaftarEl = document.getElementById('info-status-daftar-mitra');
-    const wadahDaftarTerpaduEl = document.getElementById('daftar-kartu-mitra-terpadu');
+    // Elemen kontrol peta & radius
+    const formCariAlamatEl = document.getElementById('form-cari-alamat-pusat');
+    const inputCariAlamatEl = document.getElementById('input-cari-alamat-pusat');
+    const hasilCariAlamatEl = document.getElementById('hasil-cari-alamat-pusat');
+    const tombolLokasiSayaEl = document.getElementById('tombol-lokasi-saya');
+    const tombolGeserPusatEl = document.getElementById('tombol-geser-pusat');
+    const tombolFokusDestinasiEl = document.getElementById('tombol-fokus-destinasi');
+    const sliderRadiusEl = document.getElementById('slider-radius-mitra');
+    const nilaiRadiusEl = document.getElementById('nilai-radius-mitra');
+    const cekSemuaWilayahEl = document.getElementById('cek-semua-wilayah');
+    const labelPusatAktifEl = document.getElementById('label-pusat-aktif');
     const ringkasanRadiusEl = document.getElementById('ringkasan-radius-peta');
+    const kanvasPetaEl = document.getElementById('kanvas-peta-hybrid');
     const infoJalurPetaEl = document.getElementById('info-jalur-peta');
     const statusPetaEl = document.getElementById('status-peta-hybrid');
-    const kanvasPetaEl = document.getElementById('kanvas-peta-hybrid');
-    const pilihRadiusEl = document.getElementById('pilih-radius-mitra');
-    const tombolFokusDestinasi = document.getElementById('tombol-fokus-destinasi');
+
+    // Elemen filter kategori & panel daftar mitra
+    const daftarCheckboxKategori = wadahMitra.querySelectorAll('[data-filter-mitra]');
+    const daftarKotakKategori = wadahMitra.querySelectorAll('[data-kotak-mitra]');
+    const tombolPilihSemuaKategoriEl = document.getElementById('tombol-pilih-semua-mitra');
+    const inputCariPanelEl = document.getElementById('cari-mitra-panel');
+    const filterRatingEl = document.getElementById('filter-rating-mitra');
+    const filterBukaSekarangEl = document.getElementById('filter-buka-sekarang');
+    const cekPilihSemuaItemEl = document.getElementById('cek-pilih-semua-mitra');
+    const infoPilihanMitraEl = document.getElementById('info-pilihan-mitra');
+    const tombolHapusSemuaPilihanEl = document.getElementById('tombol-hapus-semua-pilihan');
+    const infoStatusDaftarEl = document.getElementById('info-status-daftar-mitra');
+    const wadahDaftarTerpaduEl = document.getElementById('daftar-kartu-mitra-terpadu');
+
+    // =========================================================================
+    // STATE APLIKASI (3 STATE TERPISAH: CHECKED, SELECTED/FOCUSED, HOVER)
+    // =========================================================================
+    const koordinatDestinasi = validasiKoordinatJs(infoDestinasi.lat, infoDestinasi.lng);
+
+    let titikPusatAktif = koordinatDestinasi
+        ? {
+            lat: koordinatDestinasi.lat,
+            lng: koordinatDestinasi.lng,
+            mode: 'destinasi',
+            label: String(infoDestinasi.nama || kotaAktif),
+        }
+        : {
+            lat: 3.5952,
+            lng: 98.6722,
+            mode: 'default',
+            label: 'Pusat Kota Medan',
+        };
+
+    let radiusAktifKm = 25;
+    let modeSemuaWilayah = !koordinatDestinasi;
+    let modeGeserPusatAktif = false;
 
     const kategoriTerpilih = new Set(Object.keys(metaPerKodeMitra));
-    const hasilPerMitra = {};
-    const dataMentahPerMitra = {};
-    const daftarTampilPerMitra = {};
-    const layerPerMitra = {};
-    const pinBerdasarkanKunci = {};
-    const kartuBerdasarkanKunci = {};
-    const cacheRuteJs = {};
+    let kataKunciCari = '';
+    let ratingMinimal = 0;
+    let hanyaBukaSekarang = false;
 
+    const statusApiPerMitra = {};
+    let daftarSemuaMitra = [];
+    const mitraBerdasarkanId = {};
+
+    // 3 state terpisah: checked (tampil di peta), selected/focused, hover
+    const idTercentang = new Set();
+    let idTerpilih = null;
+    let idHover = null;
+
+    // Referensi marker & kartu untuk sinkronisasi hover/klik/klaster
+    const markerBerdasarkanId = {};
+    const klasterBerdasarkanId = {};
+    const elemenPopupRuteBerdasarkanId = {};
+    const kartuBerdasarkanId = {};
+
+    // Referensi Leaflet
     let petaHybrid = null;
     let pinDestinasiUtama = null;
+    let pinPusatPencarian = null;
     let lingkaranRadius = null;
+    let layerPinMitra = null;
     let layerJalurAktif = null;
-    let kunciPinRuteAktif = null;
-    let radiusAktifKm = 25;
+
+    // State Rute
+    let idMitraRuteAktif = null;
+    let modaRuteAktif = 'mobil';
+    let indeksAlternatifAktif = 0;
+    let dataRuteAktif = null;
+    const cacheRuteJs = {};
     let formTarifSudahDibangun = false;
+    let timerFitRadius = null;
 
-    /**
-     * Memvalidasi koordinat GPS agar nilai kosong, NaN, atau di luar rentang bumi tidak merusak peta.
-     */
-    function validasiKoordinatJs(latMentah, lngMentah) {
-        if (latMentah === null || latMentah === undefined || typeof latMentah === 'boolean' ||
-            lngMentah === null || lngMentah === undefined || typeof lngMentah === 'boolean') {
-            return null;
-        }
-
-        if (String(latMentah).trim() === '' || String(lngMentah).trim() === '') {
-            return null;
-        }
-
-        const lat = Number(latMentah);
-        const lng = Number(lngMentah);
-
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-            return null;
-        }
-        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-            return null;
-        }
-        if (lat === 0 || lng === 0) {
-            return null;
-        }
-
-        return { lat: lat, lng: lng };
-    }
-
-    /**
-     * Menghitung jarak garis lurus dua koordinat GPS dalam kilometer memakai map.distance() Leaflet.
-     */
+    // =========================================================================
+    // PERHITUNGAN JARAK & UTILITAS URL GOOGLE MAPS
+    // =========================================================================
     function hitungJarakKmJs(lat1, lng1, lat2, lng2) {
         if (petaHybrid && typeof petaHybrid.distance === 'function') {
             const jarakMeter = petaHybrid.distance([lat1, lng1], [lat2, lng2]);
@@ -337,35 +438,76 @@
             return '';
         }
         const tujuan = koordinatTujuan.lat + ',' + koordinatTujuan.lng;
-        if (koordinatDestinasi) {
-            const asal = koordinatDestinasi.lat + ',' + koordinatDestinasi.lng;
+        const infoModa = daftarModaRute.find(function (m) {
+            return m.kode === modaRuteAktif;
+        }) || daftarModaRute[0];
+
+        if (titikPusatAktif) {
+            const asal = titikPusatAktif.lat + ',' + titikPusatAktif.lng;
             return 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(asal) +
-                '&destination=' + encodeURIComponent(tujuan) + '&travelmode=driving';
+                '&destination=' + encodeURIComponent(tujuan) +
+                '&travelmode=' + encodeURIComponent(infoModa.maps);
         }
         return 'https://www.google.com/maps?q=' + encodeURIComponent(tujuan);
     }
 
-    function buatIkonPinLeaflet(kodeJenis, ukuranBesar) {
+    // =========================================================================
+    // KONTROL STATUS PETA, IKON PIN, & POPUP INFORMATIF
+    // =========================================================================
+    function tampilkanStatusPeta(teks, apakahPeringatan) {
+        if (!statusPetaEl) {
+            return;
+        }
+        statusPetaEl.replaceChildren();
+        statusPetaEl.className = apakahPeringatan
+            ? 'mt-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 flex items-center gap-2'
+            : 'mt-2.5 text-xs text-on-surface-variant flex items-center gap-1.5';
+
+        const ikon = document.createElement('span');
+        ikon.className = 'material-symbols-outlined text-sm shrink-0 ' + (apakahPeringatan ? 'text-amber-700' : 'text-primary');
+        ikon.setAttribute('aria-hidden', 'true');
+        ikon.textContent = apakahPeringatan ? 'warning' : 'info';
+
+        const pesan = document.createElement('span');
+        pesan.textContent = teks;
+
+        statusPetaEl.appendChild(ikon);
+        statusPetaEl.appendChild(pesan);
+        statusPetaEl.classList.remove('hidden');
+    }
+
+    function sembunyikanStatusPeta() {
+        if (!statusPetaEl) {
+            return;
+        }
+        statusPetaEl.replaceChildren();
+        statusPetaEl.classList.add('hidden');
+    }
+
+    function buatIkonPinLeaflet(kodeJenis, opsi) {
         if (typeof window.L === 'undefined') {
             return null;
         }
-        const warna = warnaPerMitra[kodeJenis] || '#7c3aed';
-        const warnaTeks = warnaTeksPinPerMitra[kodeJenis] || '#ffffff';
+        const infoPin = konfigurasiKategoriPin[kodeJenis] || konfigurasiKategoriPin.kuliner;
         const namaIkon = ikonPerMitra[kodeJenis] || 'place';
-        const dimensi = ukuranBesar ? 38 : 32;
-        const ukuranIkon = ukuranBesar ? '19px' : '16px';
+        const apakahBesar = Boolean(opsi && opsi.besar);
+        const apakahTerpilih = Boolean(opsi && opsi.terpilih);
+        const apakahHover = Boolean(opsi && opsi.hover);
+        const dimensi = apakahBesar ? 38 : (apakahTerpilih ? 36 : 32);
+        const ukuranIkon = apakahBesar ? '19px' : '16px';
 
         const elemenPin = document.createElement('div');
+        elemenPin.className = 'pin-jejaksumut-lingkaran';
+        if (apakahTerpilih) {
+            elemenPin.classList.add('pin-jejaksumut-terpilih');
+        }
+        if (apakahHover) {
+            elemenPin.classList.add('pin-jejaksumut-hover');
+        }
         elemenPin.style.width = dimensi + 'px';
         elemenPin.style.height = dimensi + 'px';
-        elemenPin.style.borderRadius = '9999px';
-        elemenPin.style.backgroundColor = warna;
-        elemenPin.style.border = '2.5px solid #ffffff';
-        elemenPin.style.boxShadow = '0 4px 10px rgba(0,0,0,0.28)';
-        elemenPin.style.display = 'flex';
-        elemenPin.style.alignItems = 'center';
-        elemenPin.style.justifyContent = 'center';
-        elemenPin.style.color = warnaTeks;
+        elemenPin.style.backgroundColor = infoPin.warna;
+        elemenPin.style.color = infoPin.warnaTeks;
 
         const ikonSpan = document.createElement('span');
         ikonSpan.className = 'material-symbols-outlined';
@@ -383,9 +525,45 @@
         });
     }
 
-    /**
-     * Membangun kartu mini popup informatif untuk pin Destinasi Utama.
-     */
+    function buatIkonKlasterLeaflet(jumlahAnggota, apakahHover) {
+        if (typeof window.L === 'undefined') {
+            return null;
+        }
+        const dimensi = jumlahAnggota >= 10 ? 42 : 38;
+        const wadah = document.createElement('div');
+        wadah.className = 'pin-klaster-jejaksumut' + (apakahHover ? ' pin-klaster-hover' : '');
+        wadah.style.width = dimensi + 'px';
+        wadah.style.height = dimensi + 'px';
+        wadah.textContent = String(jumlahAnggota);
+
+        return window.L.divIcon({
+            html: wadah,
+            className: 'pin-klaster-pembungkus',
+            iconSize: [dimensi, dimensi],
+            iconAnchor: [dimensi / 2, dimensi / 2],
+        });
+    }
+
+    function buatIkonPusatPencarian() {
+        if (typeof window.L === 'undefined') {
+            return null;
+        }
+        const wadah = document.createElement('div');
+        wadah.className = 'pin-pusat-pencarian';
+
+        const ikon = document.createElement('span');
+        ikon.className = 'material-symbols-outlined text-[18px] leading-none';
+        ikon.textContent = 'my_location';
+        wadah.appendChild(ikon);
+
+        return window.L.divIcon({
+            html: wadah,
+            className: 'pin-pusat-pembungkus',
+            iconSize: [36, 36],
+            iconAnchor: [18, 18],
+        });
+    }
+
     function buatKontenPopupDestinasi(dataDestinasi, koordinat) {
         const kartu = document.createElement('div');
         kartu.className = 'popup-mitra-kartu';
@@ -416,8 +594,8 @@
 
         const lencana = document.createElement('span');
         lencana.className = 'popup-mitra-badge';
-        lencana.style.backgroundColor = warnaPerMitra.destinasi;
-        lencana.style.color = warnaTeksPinPerMitra.destinasi;
+        lencana.style.backgroundColor = konfigurasiKategoriPin.destinasi.warna;
+        lencana.style.color = konfigurasiKategoriPin.destinasi.warnaTeks;
         lencana.textContent = 'Wisata Utama · ' + String(dataDestinasi.kategori || 'Wisata Sumut');
         barisHeader.appendChild(lencana);
 
@@ -455,20 +633,22 @@
         metaDaftar.className = 'popup-mitra-meta-daftar';
 
         const teksJam = String(dataDestinasi.jam_operasional || '').trim();
-        if (teksJam) {
+        if (teksJam && teksJam !== '-') {
             metaDaftar.appendChild(buatBarisMetaPopup('schedule', teksJam).baris);
         }
         const teksAlamat = String(dataDestinasi.alamat || dataDestinasi.kota || 'Sumatera Utara').trim();
-        metaDaftar.appendChild(
-            buatBarisMetaPopup('location_on', teksAlamat + ' (' + koordinat.lat.toFixed(4) + ', ' + koordinat.lng.toFixed(4) + ')').baris
-        );
+        if (teksAlamat) {
+            metaDaftar.appendChild(
+                buatBarisMetaPopup('location_on', teksAlamat + ' (' + koordinat.lat.toFixed(4) + ', ' + koordinat.lng.toFixed(4) + ')').baris
+            );
+        }
         isi.appendChild(metaDaftar);
 
         const tombolMaps = document.createElement('a');
         tombolMaps.href = 'https://www.google.com/maps?q=' + koordinat.lat + ',' + koordinat.lng;
         tombolMaps.target = '_blank';
         tombolMaps.rel = 'noopener noreferrer';
-        tombolMaps.className = 'popup-mitra-tombol-rute w-full';
+        tombolMaps.className = 'popup-mitra-tombol-sekunder';
         const ikonMaps = document.createElement('span');
         ikonMaps.className = 'material-symbols-outlined text-[15px]';
         ikonMaps.setAttribute('aria-hidden', 'true');
@@ -484,17 +664,18 @@
     }
 
     /**
-     * Membangun kartu mini popup informatif untuk setiap pin layanan mitra.
+     * Membangun kartu popup informatif untuk 1 mitra.
+     * Setiap field kosong/null disembunyikan sepenuhnya (tidak menampilkan "undefined" atau "-").
      */
-    function buatKontenPopupMitra(kodeJenis, dataMitra, kunciPin) {
-        const kodeMitra = normalisasiKodeMitra(kodeJenis || dataMitra.kategori || dataMitra.sub_label);
+    function buatKontenPopupMitra(entriMitra) {
+        const dataMitra = entriMitra.item;
+        const kodeMitra = entriMitra.kodeMitra;
         const infoPin = konfigurasiKategoriPin[kodeMitra] || konfigurasiKategoriPin.kuliner;
-        const jarakMentah = dataMitra.jarak_km;
 
         const kartu = document.createElement('div');
         kartu.className = 'popup-mitra-kartu';
 
-        // 1. Foto lokasi
+        // 1. Foto / logo mitra
         const wadahFoto = document.createElement('div');
         wadahFoto.className = 'popup-mitra-wadah-foto';
 
@@ -519,7 +700,7 @@
         const wadahIsi = document.createElement('div');
         wadahIsi.className = 'popup-mitra-isi';
 
-        // 2. Baris header: badge kategori + jarak + rating
+        // 2. Baris header: kategori + jarak + rating
         const barisHeader = document.createElement('div');
         barisHeader.className = 'popup-mitra-header-baris';
 
@@ -527,10 +708,8 @@
         lencana.className = 'popup-mitra-badge';
         lencana.style.backgroundColor = infoPin.warna;
         lencana.style.color = infoPin.warnaTeks;
-
-        const teksJarak = formatJarakKmJs(jarakMentah);
-        const labelKategori = String(dataMitra.sub_label || infoPin.label);
-        lencana.textContent = teksJarak ? (infoPin.label + ' • ' + teksJarak) : labelKategori;
+        const teksJarak = formatJarakKmJs(entriMitra.jarakKm);
+        lencana.textContent = teksJarak ? (infoPin.label + ' · ' + teksJarak) : infoPin.label;
         barisHeader.appendChild(lencana);
 
         const ratingAngka = Number(dataMitra.rating || 0);
@@ -543,145 +722,235 @@
             bintang.setAttribute('aria-hidden', 'true');
             bintang.textContent = 'star';
             const nilaiRating = document.createElement('span');
-            nilaiRating.textContent = ratingAngka.toFixed(1) + ' (' + Number(dataMitra.jumlah_ulasan || 0).toLocaleString('id-ID') + ')';
+            const jumlahUlasan = Number(dataMitra.jumlah_ulasan || 0);
+            nilaiRating.textContent = jumlahUlasan > 0
+                ? ratingAngka.toFixed(1) + ' (' + jumlahUlasan.toLocaleString('id-ID') + ')'
+                : ratingAngka.toFixed(1);
             ratingEl.appendChild(bintang);
             ratingEl.appendChild(nilaiRating);
             barisHeader.appendChild(ratingEl);
         }
         wadahIsi.appendChild(barisHeader);
 
-        // 3. Judul lokasi
+        // 3. Judul mitra
         const judulLokasi = document.createElement('h3');
         judulLokasi.className = 'popup-mitra-judul';
         judulLokasi.textContent = String(dataMitra.nama || 'Layanan Mitra');
         wadahIsi.appendChild(judulLokasi);
 
-        // 4. Harga / estimasi tarif
-        const tarifEl = document.createElement('p');
-        tarifEl.className = 'popup-mitra-harga';
-        if (dataMitra.teks_harga_khusus) {
-            tarifEl.textContent = String(dataMitra.teks_harga_khusus);
-        } else {
-            const hargaAngka = Number(dataMitra.harga || 0);
-            if (hargaAngka > 0) {
-                tarifEl.textContent = formatRupiahJs(hargaAngka) + (dataMitra.satuan_harga ? ' ' + String(dataMitra.satuan_harga) : '');
-            } else {
-                tarifEl.textContent = labelKategori + ' · ' + String(dataMitra.kota || kotaAktif);
-            }
-        }
-        wadahIsi.appendChild(tarifEl);
+        // 4. Status buka/tutup + jam operasional (hanya jika tersedia)
+        const jamOperasional = String(dataMitra.jam_operasional || '').trim();
+        const punyaStatusBuka = typeof dataMitra.status_buka === 'boolean';
+        if (punyaStatusBuka || (jamOperasional && jamOperasional !== '-')) {
+            const barisStatusJam = document.createElement('div');
+            barisStatusJam.className = 'popup-mitra-status-baris';
 
-        // 5. Blok metadata terstruktur (alamat, info jalur rute, kontak/jadwal)
+            if (punyaStatusBuka) {
+                const pillStatus = document.createElement('span');
+                pillStatus.className = dataMitra.status_buka
+                    ? 'popup-mitra-status-buka'
+                    : 'popup-mitra-status-tutup';
+                pillStatus.textContent = dataMitra.status_buka ? 'Buka' : 'Tutup';
+                barisStatusJam.appendChild(pillStatus);
+            }
+            if (jamOperasional && jamOperasional !== '-') {
+                const teksJam = document.createElement('span');
+                teksJam.className = 'popup-mitra-jam-teks';
+                teksJam.textContent = jamOperasional;
+                barisStatusJam.appendChild(teksJam);
+            }
+            wadahIsi.appendChild(barisStatusJam);
+        }
+
+        // 5. Harga / tarif (hanya jika bernilai positif atau ada teks tarif valid)
+        const teksHargaKhusus = String(dataMitra.teks_harga_khusus || '').trim();
+        const hargaAngka = Number(dataMitra.harga || 0);
+        if (teksHargaKhusus && teksHargaKhusus !== '-') {
+            const tarifEl = document.createElement('p');
+            tarifEl.className = 'popup-mitra-harga';
+            tarifEl.textContent = teksHargaKhusus;
+            wadahIsi.appendChild(tarifEl);
+        } else if (hargaAngka > 0) {
+            const tarifEl = document.createElement('p');
+            tarifEl.className = 'popup-mitra-harga';
+            const satuan = String(dataMitra.satuan_harga || '').trim();
+            tarifEl.textContent = formatRupiahJs(hargaAngka) + (satuan ? ' ' + satuan : '');
+            wadahIsi.appendChild(tarifEl);
+        }
+
+        // 6. Metadata terstruktur: alamat, waktu tempuh, telepon
         const daftarMeta = document.createElement('div');
         daftarMeta.className = 'popup-mitra-meta-daftar';
 
-        const teksAlamat = String(dataMitra.alamat || dataMitra.kota || kotaAktif).trim();
-        if (teksAlamat) {
-            daftarMeta.appendChild(buatBarisMetaPopup('location_on', teksAlamat).baris);
+        const teksAlamat = String(dataMitra.alamat || '').trim();
+        if (teksAlamat && teksAlamat !== '-') {
+            const labelLokasi = teksJarak ? (teksAlamat + ' (' + teksJarak + ')') : teksAlamat;
+            daftarMeta.appendChild(buatBarisMetaPopup('location_on', labelLokasi).baris);
+        } else if (teksJarak) {
+            daftarMeta.appendChild(buatBarisMetaPopup('location_on', teksJarak + ' dari titik pusat').baris);
         }
 
-        const barisRute = buatBarisMetaPopup(
-            'directions',
-            teksJarak ? ('Jarak lurus ' + teksJarak + ' · Memuat jalur jalan...') : 'Menghitung jalur rute...'
-        );
-        barisRute.teksEl.setAttribute('data-info-rute-popup', kunciPin);
-        daftarMeta.appendChild(barisRute.baris);
-
-        const teksKontak = String(dataMitra.kontak || '').trim();
-        if (teksKontak) {
-            daftarMeta.appendChild(buatBarisMetaPopup('call', teksKontak).baris);
+        // Estimasi waktu tempuh (update live saat rute OSRM dimuat)
+        let teksTempuhAwal = '';
+        if (idMitraRuteAktif === entriMitra.id && dataRuteAktif && Array.isArray(dataRuteAktif.daftar_rute)) {
+            const ruteDipilih = dataRuteAktif.daftar_rute[indeksAlternatifAktif] || dataRuteAktif;
+            const jarakRute = formatJarakKmJs(ruteDipilih.jarak_km);
+            const durasiRute = formatDurasiMenitJs(ruteDipilih.durasi_menit);
+            if (jarakRute || durasiRute) {
+                teksTempuhAwal = 'Rute ' + [jarakRute, durasiRute].filter(Boolean).join(' · ');
+            }
+        } else {
+            const menitEst = estimasiMenitDariJarak(entriMitra.jarakKm, modaRuteAktif);
+            if (menitEst) {
+                teksTempuhAwal = 'Estimasi tempuh ' + formatDurasiMenitJs(menitEst);
+            }
         }
-        wadahIsi.appendChild(daftarMeta);
 
-        // 6. Deskripsi singkat maks 2 baris
+        let elemenInfoRute = null;
+        if (teksTempuhAwal) {
+            const barisRute = buatBarisMetaPopup('directions', teksTempuhAwal);
+            barisRute.teksEl.setAttribute('data-info-rute-popup', entriMitra.id);
+            daftarMeta.appendChild(barisRute.baris);
+            elemenInfoRute = barisRute.teksEl;
+        }
+
+        if (entriMitra.nomorTelepon) {
+            daftarMeta.appendChild(buatBarisMetaPopup('call', entriMitra.nomorTelepon.tampilan).baris);
+        } else {
+            const kontakUmum = String(dataMitra.kontak || '').trim();
+            if (kontakUmum && kontakUmum !== '-') {
+                daftarMeta.appendChild(buatBarisMetaPopup('info', kontakUmum).baris);
+            }
+        }
+
+        if (daftarMeta.childElementCount > 0) {
+            wadahIsi.appendChild(daftarMeta);
+        }
+
+        // 7. Daftar layanan (chip ringkas, maks 3)
+        const daftarLayanan = Array.isArray(dataMitra.layanan)
+            ? dataMitra.layanan.filter(function (l) { return String(l || '').trim() !== ''; })
+            : [];
+        if (daftarLayanan.length > 0) {
+            const wadahLayanan = document.createElement('div');
+            wadahLayanan.className = 'popup-mitra-layanan-grup';
+            daftarLayanan.slice(0, 3).forEach(function (namaLayanan) {
+                const chip = document.createElement('span');
+                chip.className = 'popup-mitra-layanan-chip';
+                chip.textContent = String(namaLayanan).trim();
+                wadahLayanan.appendChild(chip);
+            });
+            wadahIsi.appendChild(wadahLayanan);
+        }
+
+        // 8. Deskripsi singkat
         const teksDeskripsi = String(dataMitra.deskripsi || '').trim();
-        if (teksDeskripsi) {
+        if (teksDeskripsi && teksDeskripsi !== '-') {
             const deskripsiSingkat = document.createElement('p');
             deskripsiSingkat.className = 'popup-mitra-deskripsi';
             deskripsiSingkat.textContent = teksDeskripsi;
             wadahIsi.appendChild(deskripsiSingkat);
         }
 
-        // 7. Baris tombol aksi (maksimal 1 tombol primary + 1 tombol secondary)
+        // 9. Tombol aksi: 1 tombol Primary ("Rute") + tombol Secondary ("Telepon" / "WhatsApp" / "Lihat detail")
         const wadahAksi = document.createElement('div');
         wadahAksi.className = 'popup-mitra-aksi-grup';
 
-        const nomorWa = formatNomorWhatsApp(dataMitra);
-        const urlEksternal = String(dataMitra.url_eksternal || '').trim();
-        const koordinatPin = validasiKoordinatJs(dataMitra.latitude, dataMitra.longitude);
-        const urlMapsRute = buatUrlGoogleMapsRute(koordinatPin);
+        const tombolRute = document.createElement('button');
+        tombolRute.type = 'button';
+        tombolRute.className = 'popup-mitra-tombol-primer';
+        const ikonRute = document.createElement('span');
+        ikonRute.className = 'material-symbols-outlined text-[15px]';
+        ikonRute.setAttribute('aria-hidden', 'true');
+        ikonRute.textContent = 'directions';
+        const labelRute = document.createElement('span');
+        labelRute.textContent = 'Rute';
+        tombolRute.appendChild(ikonRute);
+        tombolRute.appendChild(labelRute);
+        tombolRute.addEventListener('click', function () {
+            sorotKartu(entriMitra.id);
+            tampilkanJalurKeMitra(entriMitra.id, { sesuaikanKamera: true });
+        });
+        wadahAksi.appendChild(tombolRute);
 
-        if (nomorWa) {
+        if (entriMitra.nomorTelepon) {
+            const tombolTelp = document.createElement('a');
+            tombolTelp.href = 'tel:' + entriMitra.nomorTelepon.tautan;
+            tombolTelp.className = 'popup-mitra-tombol-rute';
+            const ikonTelp = document.createElement('span');
+            ikonTelp.className = 'material-symbols-outlined text-[15px]';
+            ikonTelp.setAttribute('aria-hidden', 'true');
+            ikonTelp.textContent = 'call';
+            const labelTelp = document.createElement('span');
+            labelTelp.textContent = 'Telepon';
+            tombolTelp.appendChild(ikonTelp);
+            tombolTelp.appendChild(labelTelp);
+            wadahAksi.appendChild(tombolTelp);
+        }
+
+        if (entriMitra.nomorWa) {
             const tombolWa = document.createElement('a');
-            tombolWa.href = 'https://wa.me/' + nomorWa;
+            tombolWa.href = 'https://wa.me/' + entriMitra.nomorWa;
             tombolWa.target = '_blank';
             tombolWa.rel = 'noopener noreferrer';
-            tombolWa.className = 'popup-mitra-tombol-wa';
+            tombolWa.className = 'popup-mitra-tombol-rute';
             tombolWa.appendChild(buatIkonSvgWhatsApp());
             const labelWa = document.createElement('span');
-            labelWa.textContent = 'Chat WhatsApp';
+            labelWa.textContent = 'WhatsApp';
             tombolWa.appendChild(labelWa);
             wadahAksi.appendChild(tombolWa);
-        } else if (/^https?:\/\//i.test(urlEksternal)) {
-            const tombolLayanan = document.createElement('a');
-            tombolLayanan.href = urlEksternal;
-            tombolLayanan.target = '_blank';
-            tombolLayanan.rel = 'noopener noreferrer';
-            tombolLayanan.className = 'popup-mitra-tombol-primer';
-            const ikonLayanan = document.createElement('span');
-            ikonLayanan.className = 'material-symbols-outlined text-[15px]';
-            ikonLayanan.setAttribute('aria-hidden', 'true');
-            ikonLayanan.textContent = 'open_in_new';
-            const labelLayanan = document.createElement('span');
-            labelLayanan.textContent = 'Lihat Layanan';
-            tombolLayanan.appendChild(ikonLayanan);
-            tombolLayanan.appendChild(labelLayanan);
-            wadahAksi.appendChild(tombolLayanan);
         }
 
-        if (urlMapsRute) {
-            const tombolMaps = document.createElement('a');
-            tombolMaps.href = urlMapsRute;
-            tombolMaps.target = '_blank';
-            tombolMaps.rel = 'noopener noreferrer';
-            tombolMaps.className = wadahAksi.childElementCount === 0
-                ? 'popup-mitra-tombol-primer w-full'
-                : 'popup-mitra-tombol-rute';
-            const ikonRute = document.createElement('span');
-            ikonRute.className = 'material-symbols-outlined text-[15px]';
-            ikonRute.setAttribute('aria-hidden', 'true');
-            ikonRute.textContent = 'directions';
-            const labelRute = document.createElement('span');
-            labelRute.textContent = wadahAksi.childElementCount === 0 ? 'Buka Rute Google Maps' : 'Rute Maps';
-            tombolMaps.appendChild(ikonRute);
-            tombolMaps.appendChild(labelRute);
-            wadahAksi.appendChild(tombolMaps);
+        const urlEksternal = String(dataMitra.url_eksternal || '').trim();
+        if (/^https?:\/\//i.test(urlEksternal)) {
+            const tombolDetail = document.createElement('a');
+            tombolDetail.href = urlEksternal;
+            tombolDetail.target = '_blank';
+            tombolDetail.rel = 'noopener noreferrer';
+            tombolDetail.className = 'popup-mitra-tombol-rute';
+            const ikonDetail = document.createElement('span');
+            ikonDetail.className = 'material-symbols-outlined text-[15px]';
+            ikonDetail.setAttribute('aria-hidden', 'true');
+            ikonDetail.textContent = 'open_in_new';
+            const labelDetail = document.createElement('span');
+            labelDetail.textContent = 'Lihat detail';
+            tombolDetail.appendChild(ikonDetail);
+            tombolDetail.appendChild(labelDetail);
+            wadahAksi.appendChild(tombolDetail);
+        } else {
+            const tombolDetail = document.createElement('button');
+            tombolDetail.type = 'button';
+            tombolDetail.className = 'popup-mitra-tombol-rute';
+            const ikonDetail = document.createElement('span');
+            ikonDetail.className = 'material-symbols-outlined text-[15px]';
+            ikonDetail.setAttribute('aria-hidden', 'true');
+            ikonDetail.textContent = 'info';
+            const labelDetail = document.createElement('span');
+            labelDetail.textContent = 'Lihat detail';
+            tombolDetail.appendChild(ikonDetail);
+            tombolDetail.appendChild(labelDetail);
+            tombolDetail.addEventListener('click', function () {
+                sorotKartu(entriMitra.id);
+                const kartuTarget = kartuBerdasarkanId[entriMitra.id];
+                if (kartuTarget) {
+                    kartuTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            });
+            wadahAksi.appendChild(tombolDetail);
         }
 
-        if (wadahAksi.childElementCount > 0) {
-            wadahIsi.appendChild(wadahAksi);
-        }
-
+        wadahIsi.appendChild(wadahAksi);
         kartu.appendChild(wadahIsi);
+
         return {
             elemenKartu: kartu,
-            elemenInfoRute: barisRute.teksEl,
+            elemenInfoRute: elemenInfoRute,
         };
     }
 
-    const koordinatDestinasi = validasiKoordinatJs(infoDestinasi.lat, infoDestinasi.lng);
-    if (!koordinatDestinasi) {
-        radiusAktifKm = null;
-        if (pilihRadiusEl) {
-            pilihRadiusEl.value = 'semua';
-            pilihRadiusEl.disabled = true;
-            pilihRadiusEl.setAttribute('title', 'Filter radius membutuhkan koordinat GPS destinasi utama.');
-        }
-    } else if (pilihRadiusEl && pilihRadiusEl.value !== 'semua') {
-        const nilaiAwal = Number(pilihRadiusEl.value);
-        radiusAktifKm = Number.isFinite(nilaiAwal) && nilaiAwal > 0 ? nilaiAwal : 25;
-    }
-
+    // =========================================================================
+    // INISIALISASI PETA LEAFLET, LEGENDA, & LINGKARAN RADIUS
+    // =========================================================================
     function tambahkanLegendaDalamPeta() {
         if (!petaHybrid || typeof window.L === 'undefined') {
             return;
@@ -701,11 +970,11 @@
             daftarLegendaEl.className = 'jejaksumut-legenda-daftar';
 
             const daftarBarisLegenda = [
-                { label: 'Wisata', warna: warnaPerMitra.destinasi },
-                { label: 'Kuliner', warna: warnaPerMitra.kuliner },
-                { label: 'Penginapan', warna: warnaPerMitra.penginapan },
-                { label: 'Transportasi', warna: warnaPerMitra.transportasi },
-                { label: 'Tour Guide', warna: warnaPerMitra.tur_guide },
+                { label: 'Wisata', warna: konfigurasiKategoriPin.destinasi.warna },
+                { label: 'Kuliner', warna: konfigurasiKategoriPin.kuliner.warna },
+                { label: 'Penginapan', warna: konfigurasiKategoriPin.penginapan.warna },
+                { label: 'Transportasi', warna: konfigurasiKategoriPin.transportasi.warna },
+                { label: 'Tour Guide', warna: konfigurasiKategoriPin.tur_guide.warna },
             ];
 
             daftarBarisLegenda.forEach(function (entri) {
@@ -744,20 +1013,64 @@
             lingkaranRadius = null;
         }
 
-        if (!koordinatDestinasi || typeof radiusAktifKm !== 'number' || radiusAktifKm <= 0) {
+        if (modeSemuaWilayah || !titikPusatAktif || typeof radiusAktifKm !== 'number' || radiusAktifKm <= 0) {
             return;
         }
 
-        lingkaranRadius = window.L.circle([koordinatDestinasi.lat, koordinatDestinasi.lng], {
+        lingkaranRadius = window.L.circle([titikPusatAktif.lat, titikPusatAktif.lng], {
             radius: radiusAktifKm * 1000,
             color: '#00545b',
-            weight: 1.5,
-            opacity: 0.55,
+            weight: 1.75,
+            opacity: 0.65,
             dashArray: '6, 6',
             fillColor: '#00545b',
-            fillOpacity: 0.05,
+            fillOpacity: 0.06,
             interactive: false,
         }).addTo(petaHybrid);
+    }
+
+    function perbaruiPinPusatPencarian(tampilkan) {
+        if (!petaHybrid || typeof window.L === 'undefined') {
+            return;
+        }
+
+        if (!tampilkan || !titikPusatAktif) {
+            if (pinPusatPencarian) {
+                petaHybrid.removeLayer(pinPusatPencarian);
+                pinPusatPencarian = null;
+            }
+            return;
+        }
+
+        if (!pinPusatPencarian) {
+            pinPusatPencarian = window.L.marker([titikPusatAktif.lat, titikPusatAktif.lng], {
+                icon: buatIkonPusatPencarian(),
+                draggable: true,
+                zIndexOffset: 650,
+            }).addTo(petaHybrid);
+
+            pinPusatPencarian.bindTooltip('Pin Pusat Radius (geser untuk memindahkan)', {
+                direction: 'top',
+                offset: [0, -16],
+            });
+
+            pinPusatPencarian.on('drag', function (event) {
+                const posisi = event.target.getLatLng();
+                if (lingkaranRadius) {
+                    lingkaranRadius.setLatLng(posisi);
+                }
+            });
+
+            pinPusatPencarian.on('dragend', function (event) {
+                const posisi = event.target.getLatLng();
+                ubahTitikPusat(posisi.lat, posisi.lng, 'geser', 'Pin Pusat Pilihan (' + posisi.lat.toFixed(4) + ', ' + posisi.lng.toFixed(4) + ')', true);
+            });
+        } else {
+            pinPusatPencarian.setLatLng([titikPusatAktif.lat, titikPusatAktif.lng]);
+            if (!petaHybrid.hasLayer(pinPusatPencarian)) {
+                pinPusatPencarian.addTo(petaHybrid);
+            }
+        }
     }
 
     function apakahDiDalamKontrolPeta(target) {
@@ -794,18 +1107,15 @@
             if (!petaHybrid || apakahDiDalamKontrolPeta(event.target)) {
                 return;
             }
-
             const waktuSekarang = Date.now();
             if (waktuSekarang - waktuKlikKananTerakhir <= 380) {
                 event.preventDefault();
                 waktuKlikKananTerakhir = 0;
-
                 const zoomTarget = Math.max(petaHybrid.getMinZoom(), petaHybrid.getZoom() - 1);
                 const titikKursor = petaHybrid.mouseEventToContainerPoint(event);
                 petaHybrid.setZoomAround(titikKursor, zoomTarget);
                 return;
             }
-
             waktuKlikKananTerakhir = waktuSekarang;
         });
 
@@ -825,39 +1135,13 @@
         }
     }
 
-    function tampilkanStatusPeta(teks) {
-        if (!statusPetaEl) {
-            return;
-        }
-        statusPetaEl.replaceChildren();
-        const ikon = document.createElement('span');
-        ikon.className = 'material-symbols-outlined text-sm text-primary shrink-0';
-        ikon.setAttribute('aria-hidden', 'true');
-        ikon.textContent = 'info';
-
-        const pesan = document.createElement('span');
-        pesan.textContent = teks;
-
-        statusPetaEl.appendChild(ikon);
-        statusPetaEl.appendChild(pesan);
-        statusPetaEl.classList.remove('hidden');
-    }
-
-    function sembunyikanStatusPeta() {
-        if (!statusPetaEl) {
-            return;
-        }
-        statusPetaEl.replaceChildren();
-        statusPetaEl.classList.add('hidden');
-    }
-
     function inisialisasiPetaLeaflet() {
         if (!kanvasPetaEl || typeof window.L === 'undefined') {
-            tampilkanStatusPeta('Peta interaktif tidak dapat dimuat pada peramban saat ini.');
+            tampilkanStatusPeta('Peta interaktif tidak dapat dimuat pada peramban saat ini.', true);
             return;
         }
 
-        const pusatAwal = koordinatDestinasi ? [koordinatDestinasi.lat, koordinatDestinasi.lng] : [2.95, 98.95];
+        const pusatAwal = [titikPusatAktif.lat, titikPusatAktif.lng];
         const zoomAwal = koordinatDestinasi ? 12 : 8;
 
         petaHybrid = window.L.map(kanvasPetaEl, {
@@ -877,12 +1161,6 @@
             maxZoom: 19,
         });
 
-        petaHybrid.scrollWheelZoom?.enable();
-        petaHybrid.doubleClickZoom?.enable();
-        petaHybrid.touchZoom?.enable();
-        petaHybrid.boxZoom?.enable();
-        petaHybrid.keyboard?.enable();
-
         window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; OpenStreetMap contributors',
@@ -890,7 +1168,7 @@
 
         if (koordinatDestinasi) {
             pinDestinasiUtama = window.L.marker([koordinatDestinasi.lat, koordinatDestinasi.lng], {
-                icon: buatIkonPinLeaflet('destinasi', true),
+                icon: buatIkonPinLeaflet('destinasi', { besar: true }),
                 zIndexOffset: 500,
             }).addTo(petaHybrid);
 
@@ -899,14 +1177,14 @@
                 { maxWidth: 300, minWidth: 256 }
             );
         } else {
-            tampilkanStatusPeta('Koordinat GPS destinasi utama belum tersedia; menampilkan peta wilayah Sumatera Utara.');
+            tampilkanStatusPeta('Koordinat GPS destinasi utama belum tersedia; menampilkan peta wilayah Sumatera Utara.', false);
         }
 
-        daftarMitraMeta.forEach(function (meta) {
-            const kode = String(meta.kode_mitra || '');
-            if (kode) {
-                layerPerMitra[kode] = window.L.layerGroup().addTo(petaHybrid);
-            }
+        layerPinMitra = window.L.layerGroup().addTo(petaHybrid);
+
+        // Hitung ulang pengelompokan klaster saat zoom berubah (TANPA menyembunyikan pin!)
+        petaHybrid.on('zoomend', function () {
+            renderLayerPinPeta();
         });
 
         tambahkanLegendaDalamPeta();
@@ -914,11 +1192,274 @@
         pasangInteraksiZoomGoogleMaps();
     }
 
-    /**
-     * Menghapus jalur rute aktif dan menyembunyikan bilah info rute di bawah peta.
-     */
+    // =========================================================================
+    // MARKER CLUSTERING & RENDER PIN PETA (TANPA BATAS ZOOM)
+    // =========================================================================
+    function buatKlasterSpasial(daftarEntriPin) {
+        if (!petaHybrid || daftarEntriPin.length === 0) {
+            return [];
+        }
+
+        const zoomSekarang = petaHybrid.getZoom();
+        // Di zoom jauh, kelompokkan pin yang berdekatan secara piksel menjadi klaster berangka
+        let ambangPiksel = 0;
+        if (zoomSekarang < 15) {
+            ambangPiksel = 44;
+        } else if (zoomSekarang < 17) {
+            ambangPiksel = 18;
+        }
+
+        if (ambangPiksel === 0) {
+            return daftarEntriPin.map(function (entri) {
+                return [entri];
+            });
+        }
+
+        const titikLayar = daftarEntriPin.map(function (entri) {
+            return {
+                entri: entri,
+                piksel: petaHybrid.latLngToContainerPoint([entri.koordinat.lat, entri.koordinat.lng]),
+            };
+        });
+
+        const sudahMasuk = new Array(titikLayar.length).fill(false);
+        const daftarKlaster = [];
+
+        for (let i = 0; i < titikLayar.length; i += 1) {
+            if (sudahMasuk[i]) {
+                continue;
+            }
+            sudahMasuk[i] = true;
+            const grup = [titikLayar[i].entri];
+
+            for (let j = i + 1; j < titikLayar.length; j += 1) {
+                if (sudahMasuk[j]) {
+                    continue;
+                }
+                const dx = titikLayar[i].piksel.x - titikLayar[j].piksel.x;
+                const dy = titikLayar[i].piksel.y - titikLayar[j].piksel.y;
+                if (Math.hypot(dx, dy) <= ambangPiksel) {
+                    sudahMasuk[j] = true;
+                    grup.push(titikLayar[j].entri);
+                }
+            }
+            daftarKlaster.push(grup);
+        }
+
+        return daftarKlaster;
+    }
+
+    function hitungOffsetTumpuk(grup) {
+        if (grup.length <= 1) {
+            return grup.map(function (entri) {
+                return [entri.koordinat.lat, entri.koordinat.lng];
+            });
+        }
+
+        // Jika beberapa pin berada pada koordinat yang hampir sama pada zoom tinggi, sebarkan sedikit melingkar
+        const sudutLangkah = (2 * Math.PI) / grup.length;
+        return grup.map(function (entri, idx) {
+            const adaKembar = grup.some(function (lain, j) {
+                return j !== idx &&
+                    Math.abs(lain.koordinat.lat - entri.koordinat.lat) < 0.00015 &&
+                    Math.abs(lain.koordinat.lng - entri.koordinat.lng) < 0.00015;
+            });
+            if (!adaKembar) {
+                return [entri.koordinat.lat, entri.koordinat.lng];
+            }
+            const radiusDeg = 0.00016;
+            return [
+                entri.koordinat.lat + (radiusDeg * Math.sin(sudutLangkah * idx)),
+                entri.koordinat.lng + (radiusDeg * Math.cos(sudutLangkah * idx)),
+            ];
+        });
+    }
+
+    function terapkanHoverMitra(idTarget) {
+        idHover = idTarget || null;
+
+        Object.keys(kartuBerdasarkanId).forEach(function (id) {
+            const kartu = kartuBerdasarkanId[id];
+            if (kartu) {
+                kartu.classList.toggle('kartu-mitra-hover', id === idHover);
+            }
+        });
+
+        Object.keys(markerBerdasarkanId).forEach(function (id) {
+            const marker = markerBerdasarkanId[id];
+            const el = marker ? marker.getElement() : null;
+            if (el) {
+                const lingkaran = el.querySelector('.pin-jejaksumut-lingkaran');
+                if (lingkaran) {
+                    lingkaran.classList.toggle('pin-jejaksumut-hover', id === idHover);
+                }
+            }
+        });
+
+        Object.keys(klasterBerdasarkanId).forEach(function (id) {
+            const markerKlaster = klasterBerdasarkanId[id];
+            const el = markerKlaster ? markerKlaster.getElement() : null;
+            if (el) {
+                const badge = el.querySelector('.pin-klaster-jejaksumut');
+                if (badge) {
+                    const daftarIds = markerKlaster._jejaksumutIds || [];
+                    badge.classList.toggle('pin-klaster-hover', Boolean(idHover && daftarIds.indexOf(idHover) !== -1));
+                }
+            }
+        });
+    }
+
+    function sorotKartu(idTarget) {
+        idTerpilih = idTarget || null;
+
+        Object.keys(kartuBerdasarkanId).forEach(function (id) {
+            const kartu = kartuBerdasarkanId[id];
+            if (!kartu) {
+                return;
+            }
+            const aktif = (id === idTerpilih);
+            kartu.classList.toggle('ring-2', aktif);
+            kartu.classList.toggle('ring-primary', aktif);
+            kartu.classList.toggle('shadow-md', aktif);
+        });
+
+        Object.keys(markerBerdasarkanId).forEach(function (id) {
+            const marker = markerBerdasarkanId[id];
+            const el = marker ? marker.getElement() : null;
+            if (el) {
+                const lingkaran = el.querySelector('.pin-jejaksumut-lingkaran');
+                if (lingkaran) {
+                    lingkaran.classList.toggle('pin-jejaksumut-terpilih', id === idTerpilih);
+                }
+            }
+        });
+    }
+
+    function renderLayerPinPeta() {
+        if (!petaHybrid || !layerPinMitra || typeof window.L === 'undefined') {
+            return;
+        }
+
+        layerPinMitra.clearLayers();
+        Object.keys(markerBerdasarkanId).forEach(function (k) { delete markerBerdasarkanId[k]; });
+        Object.keys(klasterBerdasarkanId).forEach(function (k) { delete klasterBerdasarkanId[k]; });
+        Object.keys(elemenPopupRuteBerdasarkanId).forEach(function (k) { delete elemenPopupRuteBerdasarkanId[k]; });
+
+        const daftarTerfilter = ambilDaftarMitraTerfilter();
+        const pinTercentangValid = daftarTerfilter.filter(function (entri) {
+            return entri.koordinat !== null && idTercentang.has(entri.id);
+        });
+
+        const daftarKlaster = buatKlasterSpasial(pinTercentangValid);
+
+        daftarKlaster.forEach(function (grup) {
+            if (grup.length === 1) {
+                const entri = grup[0];
+                const marker = window.L.marker([entri.koordinat.lat, entri.koordinat.lng], {
+                    icon: buatIkonPinLeaflet(entri.kodeMitra, {
+                        terpilih: entri.id === idTerpilih,
+                        hover: entri.id === idHover,
+                    }),
+                });
+
+                const kontenPopup = buatKontenPopupMitra(entri);
+                marker.bindPopup(kontenPopup.elemenKartu, {
+                    maxWidth: 300,
+                    minWidth: 256,
+                });
+
+                if (kontenPopup.elemenInfoRute) {
+                    elemenPopupRuteBerdasarkanId[entri.id] = kontenPopup.elemenInfoRute;
+                }
+
+                marker.on('click', function () {
+                    sorotKartu(entri.id);
+                });
+                marker.on('mouseover', function () {
+                    terapkanHoverMitra(entri.id);
+                });
+                marker.on('mouseout', function () {
+                    if (idHover === entri.id) {
+                        terapkanHoverMitra(null);
+                    }
+                });
+
+                marker.addTo(layerPinMitra);
+                markerBerdasarkanId[entri.id] = marker;
+
+                if (entri.id === idTerpilih && !marker.isPopupOpen()) {
+                    // Jangan paksa buka ulang saat user hanya sedang menggeser peta
+                }
+                return;
+            }
+
+            // Bangun marker klaster untuk 2+ pin yang rapat
+            let rataLat = 0;
+            let rataLng = 0;
+            const grupIds = [];
+            grup.forEach(function (entri) {
+                rataLat += entri.koordinat.lat;
+                rataLng += entri.koordinat.lng;
+                grupIds.push(entri.id);
+            });
+            rataLat /= grup.length;
+            rataLng /= grup.length;
+
+            const apakahKlasterHover = Boolean(idHover && grupIds.indexOf(idHover) !== -1);
+            const markerKlaster = window.L.marker([rataLat, rataLng], {
+                icon: buatIkonKlasterLeaflet(grup.length, apakahKlasterHover),
+                zIndexOffset: 250,
+            });
+            markerKlaster._jejaksumutIds = grupIds;
+
+            markerKlaster.bindTooltip(grup.length + ' mitra — klik untuk memperbesar', {
+                direction: 'top',
+                offset: [0, -18],
+            });
+
+            markerKlaster.on('click', function () {
+                const batas = window.L.latLngBounds(
+                    grup.map(function (entri) {
+                        return [entri.koordinat.lat, entri.koordinat.lng];
+                    })
+                );
+                const bentangLat = Math.abs(batas.getNorth() - batas.getSouth());
+                const bentangLng = Math.abs(batas.getEast() - batas.getWest());
+
+                if (bentangLat < 0.00025 && bentangLng < 0.00025) {
+                    const zoomTujuan = Math.min(18, Math.max(petaHybrid.getZoom() + 2, 17));
+                    petaHybrid.setView([rataLat, rataLng], zoomTujuan);
+                } else {
+                    petaHybrid.fitBounds(batas, { padding: [54, 54], maxZoom: 17 });
+                }
+            });
+
+            markerKlaster.addTo(layerPinMitra);
+            grupIds.forEach(function (idAnggota) {
+                klasterBerdasarkanId[idAnggota] = markerKlaster;
+            });
+        });
+
+        // Jika ada titik persis kembar saat tidak terklaster di zoom >= 17, beri sedikit jarak sebar visual
+        if (petaHybrid.getZoom() >= 17 && pinTercentangValid.length > 1) {
+            const koordinatSebar = hitungOffsetTumpuk(pinTercentangValid);
+            pinTercentangValid.forEach(function (entri, idx) {
+                const marker = markerBerdasarkanId[entri.id];
+                if (marker) {
+                    marker.setLatLng(koordinatSebar[idx]);
+                }
+            });
+        }
+    }
+
+    // =========================================================================
+    // RUTE MULTI-MODA & ALTERNATIF (OSRM PROXY)
+    // =========================================================================
     function hapusJalurAktif() {
-        kunciPinRuteAktif = null;
+        idMitraRuteAktif = null;
+        dataRuteAktif = null;
+        indeksAlternatifAktif = 0;
+
         if (layerJalurAktif && petaHybrid) {
             petaHybrid.removeLayer(layerJalurAktif);
         }
@@ -930,20 +1471,24 @@
         }
     }
 
-    function renderBilahInfoJalur(entriPin, teksDetail, sumberRute) {
-        if (!infoJalurPetaEl || !entriPin) {
+    function renderBilahInfoJalur(entriMitra, payloadRute, sedangMemuat) {
+        if (!infoJalurPetaEl || !entriMitra) {
             return;
         }
 
         infoJalurPetaEl.replaceChildren();
         infoJalurPetaEl.classList.remove('hidden');
 
+        // Baris atas: judul rute + ringkasan jarak/waktu + aksi Google Maps & Hapus Rute
+        const barisAtas = document.createElement('div');
+        barisAtas.className = 'flex flex-wrap items-center justify-between gap-2.5';
+
         const kolomInfo = document.createElement('div');
         kolomInfo.className = 'flex items-center gap-2.5 min-w-0';
 
         const titikWarna = document.createElement('span');
         titikWarna.className = 'w-3 h-3 rounded-full shrink-0 border border-white shadow-xs';
-        titikWarna.style.backgroundColor = warnaPerMitra[entriPin.kodeMitra] || '#00545b';
+        titikWarna.style.backgroundColor = (konfigurasiKategoriPin[entriMitra.kodeMitra] || konfigurasiKategoriPin.kuliner).warna;
         titikWarna.setAttribute('aria-hidden', 'true');
 
         const teksWrap = document.createElement('div');
@@ -951,11 +1496,26 @@
 
         const judulRute = document.createElement('p');
         judulRute.className = 'text-xs font-bold text-on-surface truncate';
-        judulRute.textContent = 'Rute ke ' + String(entriPin.item.nama || 'Mitra');
+        judulRute.textContent = 'Rute ke ' + String(entriMitra.item.nama || 'Mitra') + ' (dari ' + titikPusatAktif.label + ')';
 
         const subRute = document.createElement('p');
         subRute.className = 'text-xs text-on-surface-variant tabular-nums';
-        subRute.textContent = teksDetail + (sumberRute === 'jalan_raya' ? ' (Jalur Jalan Raya)' : '');
+
+        if (sedangMemuat) {
+            subRute.textContent = 'Menghitung jalur terbaik...';
+        } else if (payloadRute) {
+            const daftarRute = Array.isArray(payloadRute.daftar_rute) && payloadRute.daftar_rute.length > 0
+                ? payloadRute.daftar_rute
+                : [payloadRute];
+            const ruteDipilih = daftarRute[indeksAlternatifAktif] || daftarRute[0];
+            const infoModa = daftarModaRute.find(function (m) { return m.kode === modaRuteAktif; }) || daftarModaRute[0];
+            const bagian = [
+                formatJarakKmJs(ruteDipilih.jarak_km),
+                formatDurasiMenitJs(ruteDipilih.durasi_menit),
+                'Moda ' + infoModa.label,
+            ].filter(Boolean);
+            subRute.textContent = bagian.join(' · ') + (payloadRute.sumber_rute === 'jalan_raya' ? ' (Jalur Jalan Raya)' : '');
+        }
 
         teksWrap.appendChild(judulRute);
         teksWrap.appendChild(subRute);
@@ -963,9 +1523,9 @@
         kolomInfo.appendChild(teksWrap);
 
         const kolomAksi = document.createElement('div');
-        kolomAksi.className = 'flex items-center gap-2 shrink-0';
+        kolomAksi.className = 'flex flex-wrap items-center gap-2 shrink-0';
 
-        const urlMaps = buatUrlGoogleMapsRute(entriPin.koordinat);
+        const urlMaps = buatUrlGoogleMapsRute(entriMitra.koordinat);
         if (urlMaps) {
             const tautanMaps = document.createElement('a');
             tautanMaps.href = urlMaps;
@@ -975,35 +1535,126 @@
             const ikonNav = document.createElement('span');
             ikonNav.className = 'material-symbols-outlined text-sm';
             ikonNav.setAttribute('aria-hidden', 'true');
-            ikonNav.textContent = 'directions';
+            ikonNav.textContent = 'open_in_new';
             const teksNav = document.createElement('span');
-            teksNav.textContent = 'Buka Navigasi Google Maps';
+            teksNav.textContent = 'Buka di Google Maps';
             tautanMaps.appendChild(ikonNav);
             tautanMaps.appendChild(teksNav);
             kolomAksi.appendChild(tautanMaps);
         }
 
-        const tombolTutup = document.createElement('button');
-        tombolTutup.type = 'button';
-        tombolTutup.id = 'tombol-tutup-jalur';
-        tombolTutup.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-outline-variant/80 bg-white hover:bg-surface-container text-xs font-medium text-on-surface transition-colors';
+        const tombolHapus = document.createElement('button');
+        tombolHapus.type = 'button';
+        tombolHapus.id = 'tombol-tutup-jalur';
+        tombolHapus.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-outline-variant/80 bg-white hover:bg-surface-container text-xs font-medium text-on-surface transition-colors';
         const ikonTutup = document.createElement('span');
         ikonTutup.className = 'material-symbols-outlined text-sm';
         ikonTutup.setAttribute('aria-hidden', 'true');
         ikonTutup.textContent = 'close';
         const teksTutup = document.createElement('span');
-        teksTutup.textContent = 'Tutup Jalur';
-        tombolTutup.appendChild(ikonTutup);
-        tombolTutup.appendChild(teksTutup);
-        tombolTutup.addEventListener('click', hapusJalurAktif);
-        kolomAksi.appendChild(tombolTutup);
+        teksTutup.textContent = 'Hapus Rute';
+        tombolHapus.appendChild(ikonTutup);
+        tombolHapus.appendChild(teksTutup);
+        tombolHapus.addEventListener('click', hapusJalurAktif);
+        kolomAksi.appendChild(tombolHapus);
 
-        infoJalurPetaEl.appendChild(kolomInfo);
-        infoJalurPetaEl.appendChild(kolomAksi);
+        barisAtas.appendChild(kolomInfo);
+        barisAtas.appendChild(kolomAksi);
+        infoJalurPetaEl.appendChild(barisAtas);
+
+        // Baris bawah: pemilih moda transportasi + rute alternatif
+        const barisOpsi = document.createElement('div');
+        barisOpsi.className = 'mt-2.5 pt-2.5 border-t border-primary/15 flex flex-wrap items-center justify-between gap-2';
+
+        const grupModa = document.createElement('div');
+        grupModa.className = 'flex flex-wrap items-center gap-1.5';
+        grupModa.setAttribute('role', 'group');
+        grupModa.setAttribute('aria-label', 'Pilihan moda transportasi rute');
+
+        daftarModaRute.forEach(function (moda) {
+            const aktif = (moda.kode === modaRuteAktif);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.setAttribute('aria-pressed', aktif ? 'true' : 'false');
+            btn.className = aktif ? 'tombol-moda-rute tombol-moda-rute-aktif' : 'tombol-moda-rute';
+
+            const ikon = document.createElement('span');
+            ikon.className = 'material-symbols-outlined text-[14px]';
+            ikon.setAttribute('aria-hidden', 'true');
+            ikon.textContent = moda.ikon;
+            const teks = document.createElement('span');
+            teks.textContent = moda.label;
+
+            btn.appendChild(ikon);
+            btn.appendChild(teks);
+            btn.addEventListener('click', function () {
+                if (modaRuteAktif === moda.kode) {
+                    return;
+                }
+                modaRuteAktif = moda.kode;
+                indeksAlternatifAktif = 0;
+                tampilkanJalurKeMitra(entriMitra.id, { sesuaikanKamera: false });
+            });
+            grupModa.appendChild(btn);
+        });
+        barisOpsi.appendChild(grupModa);
+
+        const daftarAlternatif = (payloadRute && Array.isArray(payloadRute.daftar_rute)) ? payloadRute.daftar_rute : [];
+        if (daftarAlternatif.length > 1) {
+            const grupAlt = document.createElement('div');
+            grupAlt.className = 'flex flex-wrap items-center gap-1.5';
+
+            daftarAlternatif.forEach(function (ruteAlt, idx) {
+                const aktif = (idx === indeksAlternatifAktif);
+                const btnAlt = document.createElement('button');
+                btnAlt.type = 'button';
+                btnAlt.className = aktif
+                    ? 'tombol-alternatif-rute tombol-alternatif-rute-aktif tabular-nums'
+                    : 'tombol-alternatif-rute tabular-nums';
+                btnAlt.textContent = String(ruteAlt.label || ('Rute ' + (idx + 1))) +
+                    ' (' + formatJarakKmJs(ruteAlt.jarak_km) + ' · ' + formatDurasiMenitJs(ruteAlt.durasi_menit) + ')';
+                btnAlt.addEventListener('click', function () {
+                    indeksAlternatifAktif = idx;
+                    gambarPolylineJalur(entriMitra, payloadRute, false);
+                });
+                grupAlt.appendChild(btnAlt);
+            });
+            barisOpsi.appendChild(grupAlt);
+        }
+
+        infoJalurPetaEl.appendChild(barisOpsi);
+
+        // Pesan peringatan jelas bila jalur tidak tersedia / kuota habis / layanan sibuk
+        if (payloadRute && payloadRute.pesan_peringatan) {
+            const kotakPeringatan = document.createElement('p');
+            kotakPeringatan.className = 'mt-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 flex items-center gap-1.5';
+            const ikonWarn = document.createElement('span');
+            ikonWarn.className = 'material-symbols-outlined text-sm text-amber-700 shrink-0';
+            ikonWarn.setAttribute('aria-hidden', 'true');
+            ikonWarn.textContent = 'warning';
+            const teksWarn = document.createElement('span');
+            teksWarn.textContent = String(payloadRute.pesan_peringatan);
+            kotakPeringatan.appendChild(ikonWarn);
+            kotakPeringatan.appendChild(teksWarn);
+            infoJalurPetaEl.appendChild(kotakPeringatan);
+        }
     }
 
-    function gambarPolylineJalur(entriPin, dataRute, sesuaikanKamera) {
-        if (!petaHybrid || typeof window.L === 'undefined' || !Array.isArray(dataRute.koordinat) || dataRute.koordinat.length < 2) {
+    function gambarPolylineJalur(entriMitra, payloadRute, sesuaikanKamera) {
+        if (!petaHybrid || typeof window.L === 'undefined' || !payloadRute) {
+            return;
+        }
+
+        const daftarRute = (Array.isArray(payloadRute.daftar_rute) && payloadRute.daftar_rute.length > 0)
+            ? payloadRute.daftar_rute
+            : [payloadRute];
+
+        if (indeksAlternatifAktif >= daftarRute.length) {
+            indeksAlternatifAktif = 0;
+        }
+
+        const ruteUtama = daftarRute[indeksAlternatifAktif];
+        if (!ruteUtama || !Array.isArray(ruteUtama.koordinat) || ruteUtama.koordinat.length < 2) {
             return;
         }
 
@@ -1011,11 +1662,36 @@
             petaHybrid.removeLayer(layerJalurAktif);
         }
 
-        const apakahJalanRaya = dataRute.sumber_rute === 'jalan_raya';
-        const warnaJalur = warnaPerMitra[entriPin.kodeMitra] || '#00545b';
+        const daftarLayerJalur = [];
+        const apakahJalanRaya = payloadRute.sumber_rute === 'jalan_raya';
+        const warnaJalur = (konfigurasiKategoriPin[entriMitra.kodeMitra] || konfigurasiKategoriPin.kuliner).warna;
 
-        // Lapisan casing putih + garis jalur berwarna agar tetap kontras di atas peta OSM
-        const garisCasing = window.L.polyline(dataRute.koordinat, {
+        // Gambar rute alternatif yang sedang tidak dipilih sebagai garis abu-abu pudar yang bisa diklik
+        daftarRute.forEach(function (ruteAlt, idx) {
+            if (idx === indeksAlternatifAktif || !Array.isArray(ruteAlt.koordinat) || ruteAlt.koordinat.length < 2) {
+                return;
+            }
+            const garisAlt = window.L.polyline(ruteAlt.koordinat, {
+                color: '#64748b',
+                weight: 4,
+                opacity: 0.55,
+                dashArray: '6, 6',
+                lineCap: 'round',
+                lineJoin: 'round',
+            });
+            garisAlt.bindTooltip(
+                String(ruteAlt.label || 'Alternatif') + ': ' + formatJarakKmJs(ruteAlt.jarak_km) + ' · ' + formatDurasiMenitJs(ruteAlt.durasi_menit),
+                { sticky: true }
+            );
+            garisAlt.on('click', function () {
+                indeksAlternatifAktif = idx;
+                gambarPolylineJalur(entriMitra, payloadRute, false);
+            });
+            daftarLayerJalur.push(garisAlt);
+        });
+
+        // Gambar rute terpilih dengan casing putih agar tetap terbaca kontras di atas peta OSM
+        const garisCasing = window.L.polyline(ruteUtama.koordinat, {
             color: '#ffffff',
             weight: 7,
             opacity: 0.95,
@@ -1024,7 +1700,7 @@
             interactive: false,
         });
 
-        const garisInti = window.L.polyline(dataRute.koordinat, {
+        const garisInti = window.L.polyline(ruteUtama.koordinat, {
             color: warnaJalur,
             weight: 4.5,
             opacity: 0.95,
@@ -1034,68 +1710,87 @@
             interactive: false,
         });
 
-        layerJalurAktif = window.L.layerGroup([garisCasing, garisInti]).addTo(petaHybrid);
+        daftarLayerJalur.push(garisCasing, garisInti);
+        layerJalurAktif = window.L.layerGroup(daftarLayerJalur).addTo(petaHybrid);
 
-        const teksJarak = formatJarakKmJs(dataRute.jarak_km);
-        const teksDurasi = formatDurasiMenitJs(dataRute.durasi_menit);
-        const bagianInfo = [];
-        if (teksJarak) {
-            bagianInfo.push(teksJarak);
-        }
-        if (teksDurasi) {
-            bagianInfo.push(teksDurasi);
-        }
+        const bagianInfo = [
+            formatJarakKmJs(ruteUtama.jarak_km),
+            formatDurasiMenitJs(ruteUtama.durasi_menit),
+        ].filter(Boolean);
         const ringkasRute = bagianInfo.length > 0 ? bagianInfo.join(' · ') : 'Jalur tersedia';
 
-        if (entriPin.elemenInfoRute) {
-            entriPin.elemenInfoRute.textContent = (apakahJalanRaya ? 'Rute jalan: ' : 'Jarak garis lurus: ') + ringkasRute;
+        const elPopup = elemenPopupRuteBerdasarkanId[entriMitra.id];
+        if (elPopup) {
+            elPopup.textContent = (apakahJalanRaya ? 'Rute jalan: ' : 'Estimasi garis lurus: ') + ringkasRute;
         }
-        renderBilahInfoJalur(entriPin, ringkasRute, dataRute.sumber_rute);
+
+        renderBilahInfoJalur(entriMitra, payloadRute, false);
 
         if (sesuaikanKamera) {
             const batasRute = garisInti.getBounds();
             if (batasRute && batasRute.isValid()) {
-                petaHybrid.fitBounds(batasRute, { padding: [48, 48], maxZoom: 15 });
+                petaHybrid.fitBounds(batasRute, { padding: [52, 52], maxZoom: 15 });
             }
         }
     }
 
-    /**
-     * Mengambil dan menggambar jalur jalan raya dari titik wisata ke pin mitra terpilih.
-     */
-    async function tampilkanJalurKeMitra(kunciPin, entriPin, opsi) {
+    async function tampilkanJalurKeMitra(idMitra, opsi) {
         const sesuaikanKamera = Boolean(opsi && opsi.sesuaikanKamera);
-        if (!petaHybrid || !entriPin || !entriPin.koordinat) {
+        const entriMitra = mitraBerdasarkanId[idMitra];
+        if (!petaHybrid || !entriMitra || !entriMitra.koordinat || !titikPusatAktif) {
             return;
         }
 
-        if (!koordinatDestinasi) {
-            if (sesuaikanKamera) {
-                petaHybrid.flyTo([entriPin.koordinat.lat, entriPin.koordinat.lng], 14, { duration: 0.6 });
-            }
+        // Pastikan hanya 1 rute aktif pada satu waktu
+        idMitraRuteAktif = idMitra;
+
+        // Pastikan pin mitra tujuan ikut tercentang agar ujung jalur terlihat jelas di peta
+        if (!idTercentang.has(idMitra)) {
+            idTercentang.add(idMitra);
+            renderLayerPinPeta();
+            sinkronkanCheckboxDaftar();
+        }
+
+        const kunciCache = [
+            titikPusatAktif.lat.toFixed(4),
+            titikPusatAktif.lng.toFixed(4),
+            entriMitra.koordinat.lat.toFixed(4),
+            entriMitra.koordinat.lng.toFixed(4),
+            modaRuteAktif,
+        ].join('|');
+
+        if (cacheRuteJs[kunciCache]) {
+            dataRuteAktif = cacheRuteJs[kunciCache];
+            gambarPolylineJalur(entriMitra, dataRuteAktif, sesuaikanKamera);
             return;
         }
 
-        kunciPinRuteAktif = kunciPin;
-
-        // Jika rute sudah ada di cache browser, langsung gambar ulang secara instan
-        if (cacheRuteJs[kunciPin]) {
-            gambarPolylineJalur(entriPin, cacheRuteJs[kunciPin], sesuaikanKamera);
-            return;
-        }
-
-        // Gambar pratinjau garis putus-putus sementara selama memanggil proxy OSRM
-        const dataPratinjau = {
-            sumber_rute: 'garis_lurus',
-            jarak_km: entriPin.jarakKm,
-            durasi_menit: null,
+        const pratinjau = {
+            moda: modaRuteAktif,
+            sumber_rute: 'pratinjau',
+            pesan_peringatan: null,
+            jarak_km: entriMitra.jarakKm,
+            durasi_menit: estimasiMenitDariJarak(entriMitra.jarakKm, modaRuteAktif),
             koordinat: [
-                [koordinatDestinasi.lat, koordinatDestinasi.lng],
-                [entriPin.koordinat.lat, entriPin.koordinat.lng],
+                [titikPusatAktif.lat, titikPusatAktif.lng],
+                [entriMitra.koordinat.lat, entriMitra.koordinat.lng],
+            ],
+            daftar_rute: [
+                {
+                    indeks: 0,
+                    label: 'Memuat Rute',
+                    jarak_km: entriMitra.jarakKm,
+                    durasi_menit: estimasiMenitDariJarak(entriMitra.jarakKm, modaRuteAktif),
+                    koordinat: [
+                        [titikPusatAktif.lat, titikPusatAktif.lng],
+                        [entriMitra.koordinat.lat, entriMitra.koordinat.lng],
+                    ],
+                },
             ],
         };
-        gambarPolylineJalur(entriPin, dataPratinjau, sesuaikanKamera);
-        renderBilahInfoJalur(entriPin, 'Mengambil jalur jalan raya...', 'garis_lurus');
+        dataRuteAktif = pratinjau;
+        gambarPolylineJalur(entriMitra, pratinjau, sesuaikanKamera);
+        renderBilahInfoJalur(entriMitra, pratinjau, true);
 
         if (!urlProxyRute) {
             return;
@@ -1103,40 +1798,215 @@
 
         try {
             const param = new URLSearchParams({
-                lat_asal: String(koordinatDestinasi.lat),
-                lng_asal: String(koordinatDestinasi.lng),
-                lat_tujuan: String(entriPin.koordinat.lat),
-                lng_tujuan: String(entriPin.koordinat.lng),
+                lat_asal: String(titikPusatAktif.lat),
+                lng_asal: String(titikPusatAktif.lng),
+                lat_tujuan: String(entriMitra.koordinat.lat),
+                lng_tujuan: String(entriMitra.koordinat.lng),
+                moda: modaRuteAktif,
             });
             const respon = await fetch(urlProxyRute + '?' + param.toString(), {
                 headers: { Accept: 'application/json' },
             });
             const isiJson = await respon.json();
 
+            if (idMitraRuteAktif !== idMitra) {
+                return;
+            }
+
             if (!respon.ok || isiJson.status !== 'berhasil' || !isiJson.data) {
+                const payloadGagal = Object.assign({}, pratinjau, {
+                    sumber_rute: 'gagal_layanan',
+                    pesan_peringatan: (isiJson && isiJson.pesan)
+                        ? String(isiJson.pesan)
+                        : 'Gagal mengambil jalur rute dari server. Menampilkan estimasi garis lurus.',
+                });
+                dataRuteAktif = payloadGagal;
+                gambarPolylineJalur(entriMitra, payloadGagal, false);
                 return;
             }
 
-            cacheRuteJs[kunciPin] = isiJson.data;
-
-            // Pastikan pengguna belum berpindah mengklik pin mitra lain saat request berlangsung
-            if (kunciPinRuteAktif !== kunciPin) {
-                return;
-            }
-
-            gambarPolylineJalur(entriPin, isiJson.data, sesuaikanKamera);
+            cacheRuteJs[kunciCache] = isiJson.data;
+            dataRuteAktif = isiJson.data;
+            gambarPolylineJalur(entriMitra, isiJson.data, sesuaikanKamera);
         } catch (kesalahan) {
-            // Pertahankan pratinjau garis lurus bila proxy rute sedang gagal
+            if (idMitraRuteAktif !== idMitra) {
+                return;
+            }
+            const payloadPutus = Object.assign({}, pratinjau, {
+                sumber_rute: 'gagal_layanan',
+                pesan_peringatan: 'Koneksi ke layanan rute terputus. Menampilkan estimasi garis lurus sementara.',
+            });
+            dataRuteAktif = payloadPutus;
+            gambarPolylineJalur(entriMitra, payloadPutus, false);
         }
     }
 
-    function fokusKeDestinasiUtama() {
-        if (!petaHybrid || !koordinatDestinasi) {
-            return;
+    // =========================================================================
+    // FILTER RADIUS, PENCARIAN PANEL, & SINKRONISASI 3 STATE
+    // =========================================================================
+    function hitungUlangSemuaJarakDariPusat() {
+        daftarSemuaMitra.forEach(function (entri) {
+            if (entri.koordinat && titikPusatAktif) {
+                entri.jarakKm = hitungJarakKmJs(
+                    titikPusatAktif.lat,
+                    titikPusatAktif.lng,
+                    entri.koordinat.lat,
+                    entri.koordinat.lng
+                );
+            } else {
+                entri.jarakKm = null;
+            }
+        });
+
+        daftarSemuaMitra.sort(function (a, b) {
+            const jarakA = typeof a.jarakKm === 'number' ? a.jarakKm : 999999;
+            const jarakB = typeof b.jarakKm === 'number' ? b.jarakKm : 999999;
+            if (jarakA !== jarakB) {
+                return jarakA - jarakB;
+            }
+            return String(a.item.nama || '').localeCompare(String(b.item.nama || ''));
+        });
+    }
+
+    function ambilDaftarMitraDalamRadius() {
+        if (modeSemuaWilayah || !titikPusatAktif || typeof radiusAktifKm !== 'number' || radiusAktifKm <= 0) {
+            return daftarSemuaMitra.slice();
         }
-        petaHybrid.flyTo([koordinatDestinasi.lat, koordinatDestinasi.lng], 13, { duration: 0.6 });
-        if (pinDestinasiUtama) {
-            pinDestinasiUtama.openPopup();
+        return daftarSemuaMitra.filter(function (entri) {
+            return typeof entri.jarakKm === 'number' && entri.jarakKm <= radiusAktifKm;
+        });
+    }
+
+    function ambilDaftarMitraTerfilter() {
+        const dalamRadius = ambilDaftarMitraDalamRadius();
+        const kueri = kataKunciCari.trim().toLowerCase();
+
+        return dalamRadius.filter(function (entri) {
+            if (!kategoriTerpilih.has(entri.kodeMitra)) {
+                return false;
+            }
+
+            if (ratingMinimal > 0 && Number(entri.item.rating || 0) < ratingMinimal) {
+                return false;
+            }
+
+            if (hanyaBukaSekarang && entri.item.status_buka !== true) {
+                return false;
+            }
+
+            if (kueri !== '') {
+                const teksLayanan = Array.isArray(entri.item.layanan) ? entri.item.layanan.join(' ') : '';
+                const gabungan = [
+                    entri.item.nama,
+                    entri.item.alamat,
+                    entri.item.kota,
+                    entri.item.sub_label,
+                    teksLayanan,
+                    entri.namaLayanan,
+                ].join(' ').toLowerCase();
+                if (gabungan.indexOf(kueri) === -1) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+    }
+
+    function centangSemuaMitraDalamRadius() {
+        idTercentang.clear();
+        ambilDaftarMitraDalamRadius().forEach(function (entri) {
+            if (entri.koordinat) {
+                idTercentang.add(entri.id);
+            }
+        });
+    }
+
+    function perbaruiHitunganKategori() {
+        const dalamRadius = ambilDaftarMitraDalamRadius();
+        const hitungPerKode = {};
+        Object.keys(metaPerKodeMitra).forEach(function (kode) {
+            hitungPerKode[kode] = 0;
+        });
+
+        dalamRadius.forEach(function (entri) {
+            if (Object.prototype.hasOwnProperty.call(hitungPerKode, entri.kodeMitra)) {
+                hitungPerKode[entri.kodeMitra] += 1;
+            }
+        });
+
+        Object.keys(hitungPerKode).forEach(function (kode) {
+            const jumlahEl = wadahMitra.querySelector('[data-jumlah-mitra="' + kode + '"]');
+            if (jumlahEl) {
+                jumlahEl.textContent = '(' + hitungPerKode[kode] + ')';
+            }
+        });
+    }
+
+    function perbaruiRingkasanHasilPeta() {
+        const daftarTerfilter = ambilDaftarMitraTerfilter();
+        const jumlahTercentangTampil = daftarTerfilter.filter(function (entri) {
+            return entri.koordinat !== null && idTercentang.has(entri.id);
+        }).length;
+
+        if (ringkasanRadiusEl) {
+            if (modeSemuaWilayah) {
+                ringkasanRadiusEl.textContent = daftarTerfilter.length + ' mitra tampil (semua wilayah)';
+            } else {
+                ringkasanRadiusEl.textContent = daftarTerfilter.length + ' mitra dalam radius ' + radiusAktifKm + ' km';
+            }
+        }
+
+        if (infoPilihanMitraEl) {
+            infoPilihanMitraEl.textContent = jumlahTercentangTampil + ' / ' + daftarTerfilter.length + ' mitra tampil di peta';
+        }
+    }
+
+    function sinkronkanCheckboxDaftar() {
+        const daftarTerfilter = ambilDaftarMitraTerfilter();
+        const daftarBerkoor = daftarTerfilter.filter(function (entri) {
+            return entri.koordinat !== null;
+        });
+
+        let jumlahTercentang = 0;
+        daftarBerkoor.forEach(function (entri) {
+            if (idTercentang.has(entri.id)) {
+                jumlahTercentang += 1;
+            }
+        });
+
+        if (cekPilihSemuaItemEl) {
+            const semuaTercentang = daftarBerkoor.length > 0 && jumlahTercentang === daftarBerkoor.length;
+            const sebagianTercentang = jumlahTercentang > 0 && jumlahTercentang < daftarBerkoor.length;
+            cekPilihSemuaItemEl.checked = semuaTercentang;
+            cekPilihSemuaItemEl.indeterminate = sebagianTercentang;
+            cekPilihSemuaItemEl.disabled = daftarBerkoor.length === 0;
+        }
+
+        const semuaCheckboxKartu = wadahMitra.querySelectorAll('[data-cek-item-mitra]');
+        semuaCheckboxKartu.forEach(function (cb) {
+            const idItem = cb.getAttribute('data-cek-item-mitra');
+            cb.checked = Boolean(idItem && idTercentang.has(idItem));
+        });
+
+        perbaruiRingkasanHasilPeta();
+    }
+
+    function perbaruiTampilanCheckboxKategori() {
+        daftarCheckboxKategori.forEach(function (checkbox) {
+            const kode = checkbox.getAttribute('data-filter-mitra');
+            checkbox.checked = Boolean(kode && kategoriTerpilih.has(kode));
+        });
+
+        daftarKotakKategori.forEach(function (kotak) {
+            const kode = kotak.getAttribute('data-kotak-mitra');
+            const aktif = Boolean(kode && kategoriTerpilih.has(kode));
+            kotak.classList.toggle('filter-mitra-kotak-aktif', aktif);
+        });
+
+        if (tombolPilihSemuaKategoriEl) {
+            const semuaTercentang = kategoriTerpilih.size === Object.keys(metaPerKodeMitra).length;
+            tombolPilihSemuaKategoriEl.textContent = semuaTercentang ? 'Hapus Semua' : 'Pilih Semua';
         }
     }
 
@@ -1145,56 +2015,36 @@
             return;
         }
 
-        const daftarTitik = [];
-        if (koordinatDestinasi) {
-            daftarTitik.push([koordinatDestinasi.lat, koordinatDestinasi.lng]);
-        }
-
-        Object.keys(pinBerdasarkanKunci).forEach(function (kunci) {
-            const entriPin = pinBerdasarkanKunci[kunci];
-            if (!entriPin || !entriPin.marker || !kategoriTerpilih.has(entriPin.kodeMitra)) {
-                return;
-            }
-            const pos = entriPin.marker.getLatLng();
-            daftarTitik.push([pos.lat, pos.lng]);
-        });
-
-        if (daftarTitik.length === 1) {
-            if (lingkaranRadius) {
-                petaHybrid.fitBounds(lingkaranRadius.getBounds(), { padding: [24, 24], maxZoom: 13 });
-                return;
-            }
-            petaHybrid.setView(daftarTitik[0], 13);
+        if (!modeSemuaWilayah && lingkaranRadius) {
+            petaHybrid.fitBounds(lingkaranRadius.getBounds(), { padding: [32, 32], maxZoom: 15 });
             return;
         }
 
-        if (daftarTitik.length > 1) {
-            const batas = window.L.latLngBounds(daftarTitik);
-            if (lingkaranRadius) {
-                batas.extend(lingkaranRadius.getBounds());
+        const daftarTitik = [];
+        if (titikPusatAktif) {
+            daftarTitik.push([titikPusatAktif.lat, titikPusatAktif.lng]);
+        }
+
+        const daftarTerfilter = ambilDaftarMitraTerfilter();
+        daftarTerfilter.forEach(function (entri) {
+            if (entri.koordinat && idTercentang.has(entri.id)) {
+                daftarTitik.push([entri.koordinat.lat, entri.koordinat.lng]);
             }
+        });
+
+        if (daftarTitik.length === 1) {
+            petaHybrid.setView(daftarTitik[0], 13);
+        } else if (daftarTitik.length > 1) {
+            const batas = window.L.latLngBounds(daftarTitik);
             petaHybrid.fitBounds(batas, { padding: [36, 36], maxZoom: 14 });
         }
     }
 
-    function sorotKartu(kunciTarget) {
-        Object.keys(kartuBerdasarkanKunci).forEach(function (kunci) {
-            const kartu = kartuBerdasarkanKunci[kunci];
-            if (!kartu) {
-                return;
-            }
-            const aktif = (kunci === kunciTarget);
-            kartu.classList.toggle('ring-2', aktif);
-            kartu.classList.toggle('ring-primary', aktif);
-            kartu.classList.toggle('shadow-md', aktif);
-        });
-    }
+    function fokusPinDariDaftar(idMitra) {
+        const entri = mitraBerdasarkanId[idMitra];
+        sorotKartu(idMitra);
 
-    function fokusPinDariKartu(kunciPin) {
-        const entriPin = pinBerdasarkanKunci[kunciPin];
-        sorotKartu(kunciPin);
-
-        if (!entriPin || !petaHybrid) {
+        if (!entri || !entri.koordinat || !petaHybrid) {
             return;
         }
 
@@ -1209,75 +2059,31 @@
             }
         }
 
-        // Pastikan kategori pin aktif di peta sebelum membuka popup dan menggambar rute
-        if (!kategoriTerpilih.has(entriPin.kodeMitra)) {
-            kategoriTerpilih.add(entriPin.kodeMitra);
-            perbaruiTampilanCheckbox();
-            sinkronkanLayerPetaDenganFilter();
-            renderSemuaKartuTerpadu();
+        // Pastikan hanya mitra ini yang dicentang jika belum tercentang (tidak memunculkan mitra lain)
+        if (!idTercentang.has(idMitra)) {
+            idTercentang.add(idMitra);
+            sinkronkanCheckboxDaftar();
         }
 
-        const layerGrup = layerPerMitra[entriPin.kodeMitra];
-        if (layerGrup && !petaHybrid.hasLayer(layerGrup)) {
-            layerGrup.addTo(petaHybrid);
-        }
+        const zoomSaatIni = petaHybrid.getZoom();
+        const targetZoom = zoomSaatIni < 17 ? 17 : zoomSaatIni;
+        petaHybrid.setView([entri.koordinat.lat, entri.koordinat.lng], targetZoom, { animate: true });
 
-        tampilkanJalurKeMitra(kunciPin, entriPin, { sesuaikanKamera: true });
+        renderLayerPinPeta();
         window.setTimeout(function () {
-            entriPin.marker.openPopup();
-        }, 250);
+            const markerTarget = markerBerdasarkanId[idMitra];
+            if (markerTarget) {
+                markerTarget.openPopup();
+            }
+        }, 280);
     }
 
-    function sinkronkanLayerPetaDenganFilter() {
-        if (!petaHybrid) {
-            return;
-        }
-
-        Object.keys(layerPerMitra).forEach(function (kode) {
-            const layer = layerPerMitra[kode];
-            if (!layer) {
-                return;
-            }
-
-            if (kategoriTerpilih.has(kode)) {
-                if (!petaHybrid.hasLayer(layer)) {
-                    layer.addTo(petaHybrid);
-                }
-            } else if (petaHybrid.hasLayer(layer)) {
-                petaHybrid.removeLayer(layer);
-            }
-        });
-
-        if (kunciPinRuteAktif) {
-            const entriAktif = pinBerdasarkanKunci[kunciPinRuteAktif];
-            if (!entriAktif || !kategoriTerpilih.has(entriAktif.kodeMitra)) {
-                hapusJalurAktif();
-            }
-        }
-    }
-
-    function perbaruiTampilanCheckbox() {
-        daftarCheckboxMitra.forEach(function (checkbox) {
-            const kode = checkbox.getAttribute('data-filter-mitra');
-            checkbox.checked = Boolean(kode && kategoriTerpilih.has(kode));
-        });
-
-        daftarKotakMitra.forEach(function (kotak) {
-            const kode = kotak.getAttribute('data-kotak-mitra');
-            const aktif = Boolean(kode && kategoriTerpilih.has(kode));
-            kotak.classList.toggle('filter-mitra-kotak-aktif', aktif);
-        });
-
-        if (tombolPilihSemuaEl) {
-            const semuaTercentang = kategoriTerpilih.size === Object.keys(metaPerKodeMitra).length;
-            tombolPilihSemuaEl.textContent = semuaTercentang ? 'Hapus Semua' : 'Pilih Semua';
-        }
-    }
-
-    function buatKartuMitra(kodeMitra, indeks, item, namaLayanan, apakahSorotanUtama) {
-        const kunciPin = kodeMitra + '_' + indeks;
-        const koordinatItem = validasiKoordinatJs(item.latitude, item.longitude);
-        const infoPin = konfigurasiKategoriPin[kodeMitra] || konfigurasiKategoriPin.kuliner;
+    // =========================================================================
+    // KARTU DAFTAR MITRA (DENGAN CHECKBOX INDIVIDUAL & INFO LENGKAP)
+    // =========================================================================
+    function buatKartuMitra(entri, apakahSorotanUtama) {
+        const item = entri.item;
+        const infoPin = konfigurasiKategoriPin[entri.kodeMitra] || konfigurasiKategoriPin.kuliner;
 
         const artikel = document.createElement('article');
         if (apakahSorotanUtama) {
@@ -1286,20 +2092,19 @@
             artikel.className = 'bg-surface-container-lowest rounded-2xl overflow-hidden border border-surface-variant/50 shadow-sm hover:shadow-md transition-all group flex flex-col justify-between h-full';
         }
 
-        if (koordinatItem) {
-            artikel.classList.add('cursor-pointer');
-            artikel.setAttribute('data-kunci-pin', kunciPin);
-            artikel.setAttribute('title', 'Klik untuk melihat lokasi dan jalur rute pada peta');
+        if (entri.id === idTerpilih) {
+            artikel.classList.add('ring-2', 'ring-primary', 'shadow-md');
         }
+        artikel.setAttribute('data-id-mitra', entri.id);
 
-        // 1. Bagian Gambar, Badge Kategori Warna Pin & Lencana Jarak
+        // 1. Foto & Badge
         const wadahFoto = document.createElement('div');
         wadahFoto.className = apakahSorotanUtama
             ? 'sm:col-span-5 relative aspect-[16/10] sm:aspect-auto sm:min-h-[220px] bg-surface-container overflow-hidden'
             : 'relative aspect-[16/10] w-full overflow-hidden bg-surface-container';
 
         const img = document.createElement('img');
-        img.src = String(item.foto || infoPin.fotoCadangan);
+        img.src = String(item.foto_url || item.foto || infoPin.fotoCadangan);
         img.alt = String(item.nama || 'Layanan Mitra Sumatera Utara');
         img.loading = 'lazy';
         img.className = 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out';
@@ -1309,24 +2114,68 @@
         wadahFoto.appendChild(img);
 
         const wadahBadgeAtas = document.createElement('div');
-        wadahBadgeAtas.className = 'absolute top-3 left-3 right-3 flex flex-wrap items-center gap-1.5';
+        wadahBadgeAtas.className = 'absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-1.5';
+
+        const grupBadgeKiri = document.createElement('div');
+        grupBadgeKiri.className = 'flex flex-wrap items-center gap-1.5';
 
         const lencanaKategori = document.createElement('span');
         lencanaKategori.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold shadow-sm';
         lencanaKategori.style.backgroundColor = infoPin.warna;
         lencanaKategori.style.color = infoPin.warnaTeks;
         lencanaKategori.textContent = infoPin.label;
-        wadahBadgeAtas.appendChild(lencanaKategori);
+        grupBadgeKiri.appendChild(lencanaKategori);
 
-        if (item.sub_label && String(item.sub_label).toLowerCase() !== infoPin.label.toLowerCase()) {
-            const lencanaSub = document.createElement('span');
-            lencanaSub.className = 'px-2.5 py-1 rounded-full bg-surface-container-lowest/95 backdrop-blur-sm text-primary text-[11px] font-bold shadow-sm';
-            lencanaSub.textContent = String(item.sub_label);
-            wadahBadgeAtas.appendChild(lencanaSub);
+        if (typeof item.status_buka === 'boolean') {
+            const badgeBuka = document.createElement('span');
+            badgeBuka.className = item.status_buka
+                ? 'px-2 py-0.5 rounded-full bg-emerald-50/95 text-emerald-800 border border-emerald-200 text-[10.5px] font-bold shadow-xs'
+                : 'px-2 py-0.5 rounded-full bg-red-50/95 text-red-800 border border-red-200 text-[10.5px] font-bold shadow-xs';
+            badgeBuka.textContent = item.status_buka ? 'Buka' : 'Tutup';
+            grupBadgeKiri.appendChild(badgeBuka);
         }
+
+        wadahBadgeAtas.appendChild(grupBadgeKiri);
+
+        // Checkbox tampilkan pin di peta per item mitra
+        if (entri.koordinat) {
+            const labelCek = document.createElement('label');
+            labelCek.className = 'cek-item-mitra-label';
+            labelCek.setAttribute('title', 'Centang untuk menampilkan atau menyembunyikan pin mitra ini di peta');
+            labelCek.addEventListener('click', function (event) {
+                event.stopPropagation();
+            });
+
+            const inputCek = document.createElement('input');
+            inputCek.type = 'checkbox';
+            inputCek.checked = idTercentang.has(entri.id);
+            inputCek.setAttribute('data-cek-item-mitra', entri.id);
+            inputCek.setAttribute('aria-label', 'Tampilkan ' + String(item.nama || 'mitra') + ' di peta');
+            inputCek.className = 'w-4 h-4 rounded border-outline-variant text-primary focus:ring-primary cursor-pointer';
+            inputCek.addEventListener('change', function (event) {
+                event.stopPropagation();
+                if (inputCek.checked) {
+                    idTercentang.add(entri.id);
+                } else {
+                    idTercentang.delete(entri.id);
+                    if (idMitraRuteAktif === entri.id) {
+                        hapusJalurAktif();
+                    }
+                }
+                renderLayerPinPeta();
+                sinkronkanCheckboxDaftar();
+            });
+
+            const teksCek = document.createElement('span');
+            teksCek.textContent = 'Peta';
+            labelCek.appendChild(inputCek);
+            labelCek.appendChild(teksCek);
+            wadahBadgeAtas.appendChild(labelCek);
+        }
+
         wadahFoto.appendChild(wadahBadgeAtas);
 
-        const teksJarak = formatJarakKmJs(item.jarak_km);
+        const teksJarak = formatJarakKmJs(entri.jarakKm);
         if (teksJarak) {
             const lencanaJarak = document.createElement('span');
             lencanaJarak.className = 'absolute bottom-3 right-3 text-xs font-semibold tabular-nums px-2.5 py-1 rounded-full bg-black/75 text-white backdrop-blur-sm inline-flex items-center gap-1';
@@ -1365,79 +2214,123 @@
         spanKota.appendChild(ikonKota);
         spanKota.appendChild(teksKota);
 
-        const spanRating = document.createElement('span');
-        spanRating.className = 'font-metric-rating text-metric-rating text-on-surface inline-flex items-center gap-0.5 shrink-0 tabular-nums';
-        const ikonBintang = document.createElement('span');
-        ikonBintang.className = 'material-symbols-outlined text-xs text-amber-600';
-        ikonBintang.style.fontVariationSettings = "'FILL' 1";
-        ikonBintang.setAttribute('aria-hidden', 'true');
-        ikonBintang.textContent = 'star';
-        const nilaiRating = document.createElement('span');
-        nilaiRating.textContent = Number(item.rating || 0).toFixed(1);
-        const jumlahUlasan = document.createElement('span');
-        jumlahUlasan.className = 'text-outline font-normal text-xs';
-        jumlahUlasan.textContent = '(' + Number(item.jumlah_ulasan || 0).toLocaleString('id-ID') + ')';
-        spanRating.appendChild(ikonBintang);
-        spanRating.appendChild(nilaiRating);
-        spanRating.appendChild(jumlahUlasan);
-
         barisMeta.appendChild(spanKota);
-        barisMeta.appendChild(spanRating);
+
+        const ratingAngka = Number(item.rating || 0);
+        if (ratingAngka > 0) {
+            const spanRating = document.createElement('span');
+            spanRating.className = 'font-metric-rating text-metric-rating text-on-surface inline-flex items-center gap-0.5 shrink-0 tabular-nums';
+            const ikonBintang = document.createElement('span');
+            ikonBintang.className = 'material-symbols-outlined text-xs text-amber-600';
+            ikonBintang.style.fontVariationSettings = "'FILL' 1";
+            ikonBintang.setAttribute('aria-hidden', 'true');
+            ikonBintang.textContent = 'star';
+            const nilaiRating = document.createElement('span');
+            nilaiRating.textContent = ratingAngka.toFixed(1);
+            const jumlahUlasan = Number(item.jumlah_ulasan || 0);
+            spanRating.appendChild(ikonBintang);
+            spanRating.appendChild(nilaiRating);
+            if (jumlahUlasan > 0) {
+                const spanUlasan = document.createElement('span');
+                spanUlasan.className = 'text-outline font-normal text-xs';
+                spanUlasan.textContent = '(' + jumlahUlasan.toLocaleString('id-ID') + ')';
+                spanRating.appendChild(spanUlasan);
+            }
+            barisMeta.appendChild(spanRating);
+        }
+
         bagianAtas.appendChild(barisMeta);
 
+        // Judul mitra (klik fokus ke pin & buka kartu)
         const judul = document.createElement('h3');
         judul.className = apakahSorotanUtama
-            ? 'font-headline-sm text-headline-sm text-on-surface mt-1.5'
-            : 'font-headline-sm text-headline-sm text-on-surface mt-2 line-clamp-2';
+            ? 'font-headline-sm text-headline-sm text-on-surface mt-1.5 hover:text-primary transition-colors'
+            : 'font-headline-sm text-headline-sm text-on-surface mt-2 line-clamp-2 hover:text-primary transition-colors';
+        if (entri.koordinat) {
+            judul.classList.add('cursor-pointer');
+        }
         judul.textContent = String(item.nama || '');
         bagianAtas.appendChild(judul);
 
-        if (item.deskripsi) {
+        const teksDeskripsi = String(item.deskripsi || '').trim();
+        if (teksDeskripsi && teksDeskripsi !== '-') {
             const deskripsi = document.createElement('p');
             deskripsi.className = apakahSorotanUtama
                 ? 'font-body-md text-body-md text-on-surface-variant mt-2'
                 : 'font-body-sm text-body-sm text-on-surface-variant mt-2 line-clamp-2';
-            deskripsi.textContent = String(item.deskripsi);
+            deskripsi.textContent = teksDeskripsi;
             bagianAtas.appendChild(deskripsi);
+        }
+
+        // Chip layanan (maks 3)
+        const daftarLayanan = Array.isArray(item.layanan)
+            ? item.layanan.filter(function (l) { return String(l || '').trim() !== ''; })
+            : [];
+        if (daftarLayanan.length > 0) {
+            const wadahChip = document.createElement('div');
+            wadahChip.className = 'mt-2.5 flex flex-wrap gap-1.5';
+            daftarLayanan.slice(0, 3).forEach(function (namaLayanan) {
+                const chip = document.createElement('span');
+                chip.className = 'px-2 py-0.5 rounded-md bg-surface-container text-[11px] font-medium text-on-surface-variant';
+                chip.textContent = String(namaLayanan).trim();
+                wadahChip.appendChild(chip);
+            });
+            bagianAtas.appendChild(wadahChip);
         }
 
         const infoTambahan = document.createElement('div');
         infoTambahan.className = 'mt-3 space-y-1 text-outline font-body-sm text-body-sm';
 
-        if (item.alamat) {
+        const teksAlamat = String(item.alamat || '').trim();
+        if (teksAlamat && teksAlamat !== '-') {
             const pAlamat = document.createElement('p');
-            pAlamat.className = apakahSorotanUtama ? 'flex items-start gap-1.5' : 'truncate';
-            if (apakahSorotanUtama) {
-                const ikonAlamat = document.createElement('span');
-                ikonAlamat.className = 'material-symbols-outlined text-sm text-primary shrink-0 mt-0.5';
-                ikonAlamat.setAttribute('aria-hidden', 'true');
-                ikonAlamat.textContent = 'location_on';
-                const teksAlamat = document.createElement('span');
-                teksAlamat.textContent = String(item.alamat);
-                pAlamat.appendChild(ikonAlamat);
-                pAlamat.appendChild(teksAlamat);
-            } else {
-                pAlamat.textContent = String(item.alamat);
-            }
+            pAlamat.className = 'flex items-start gap-1.5';
+            const ikonAlamat = document.createElement('span');
+            ikonAlamat.className = 'material-symbols-outlined text-xs text-primary shrink-0 mt-0.5';
+            ikonAlamat.setAttribute('aria-hidden', 'true');
+            ikonAlamat.textContent = 'location_on';
+            const spanAlamat = document.createElement('span');
+            spanAlamat.className = apakahSorotanUtama ? '' : 'line-clamp-1';
+            spanAlamat.textContent = teksAlamat;
+            pAlamat.appendChild(ikonAlamat);
+            pAlamat.appendChild(spanAlamat);
             infoTambahan.appendChild(pAlamat);
         }
 
-        if (item.kontak) {
-            const pKontak = document.createElement('p');
-            pKontak.className = 'inline-flex items-center gap-1.5 tabular-nums';
-            const ikonKontak = document.createElement('span');
-            ikonKontak.className = 'material-symbols-outlined text-xs text-secondary shrink-0';
-            ikonKontak.setAttribute('aria-hidden', 'true');
-            ikonKontak.textContent = 'call';
-            const teksKontak = document.createElement('span');
-            teksKontak.textContent = String(item.kontak);
-            pKontak.appendChild(ikonKontak);
-            pKontak.appendChild(teksKontak);
-            infoTambahan.appendChild(pKontak);
+        const jamOperasional = String(item.jam_operasional || '').trim();
+        if (jamOperasional && jamOperasional !== '-') {
+            const pJam = document.createElement('p');
+            pJam.className = 'inline-flex items-center gap-1.5 tabular-nums';
+            const ikonJam = document.createElement('span');
+            ikonJam.className = 'material-symbols-outlined text-xs text-primary shrink-0';
+            ikonJam.setAttribute('aria-hidden', 'true');
+            ikonJam.textContent = 'schedule';
+            const spanJam = document.createElement('span');
+            spanJam.textContent = jamOperasional;
+            pJam.appendChild(ikonJam);
+            pJam.appendChild(spanJam);
+            infoTambahan.appendChild(pJam);
         }
-        bagianAtas.appendChild(infoTambahan);
 
-        // 3. Bagian Footer Harga & Tombol Aksi
+        if (entri.nomorTelepon) {
+            const pTelp = document.createElement('p');
+            pTelp.className = 'inline-flex items-center gap-1.5 tabular-nums';
+            const ikonTelp = document.createElement('span');
+            ikonTelp.className = 'material-symbols-outlined text-xs text-secondary shrink-0';
+            ikonTelp.setAttribute('aria-hidden', 'true');
+            ikonTelp.textContent = 'call';
+            const spanTelp = document.createElement('span');
+            spanTelp.textContent = entri.nomorTelepon.tampilan;
+            pTelp.appendChild(ikonTelp);
+            pTelp.appendChild(spanTelp);
+            infoTambahan.appendChild(pTelp);
+        }
+
+        if (infoTambahan.childElementCount > 0) {
+            bagianAtas.appendChild(infoTambahan);
+        }
+
+        // 3. Footer Tarif & Tombol Aksi
         const bagianFooter = document.createElement('div');
         bagianFooter.className = apakahSorotanUtama
             ? 'pt-3 border-t border-surface-variant/40 flex flex-wrap items-center justify-between gap-3'
@@ -1446,54 +2339,74 @@
         const kolomHarga = document.createElement('div');
         kolomHarga.className = 'min-w-0';
 
-        const labelTarif = document.createElement('span');
-        labelTarif.className = 'font-label-caps text-label-caps text-outline uppercase block truncate';
-        labelTarif.textContent = item.teks_harga_khusus
-            ? String(item.label_tarif || 'Info Layanan')
-            : 'Estimasi Tarif';
-
-        const nilaiTarif = document.createElement('span');
-        nilaiTarif.className = 'font-metric-price text-metric-price text-on-surface tabular-nums block truncate';
-        if (item.teks_harga_khusus) {
-            nilaiTarif.textContent = String(item.teks_harga_khusus);
-        } else {
-            const hargaAngka = Number(item.harga || 0);
+        const teksHargaKhusus = String(item.teks_harga_khusus || '').trim();
+        const hargaAngka = Number(item.harga || 0);
+        if (teksHargaKhusus && teksHargaKhusus !== '-') {
+            const labelTarif = document.createElement('span');
+            labelTarif.className = 'font-label-caps text-label-caps text-outline uppercase block truncate';
+            labelTarif.textContent = String(item.label_tarif || 'Info Layanan');
+            const nilaiTarif = document.createElement('span');
+            nilaiTarif.className = 'font-metric-price text-metric-price text-on-surface tabular-nums block truncate';
+            nilaiTarif.textContent = teksHargaKhusus;
+            kolomHarga.appendChild(labelTarif);
+            kolomHarga.appendChild(nilaiTarif);
+        } else if (hargaAngka > 0) {
+            const labelTarif = document.createElement('span');
+            labelTarif.className = 'font-label-caps text-label-caps text-outline uppercase block truncate';
+            labelTarif.textContent = 'Estimasi Tarif';
+            const nilaiTarif = document.createElement('span');
+            nilaiTarif.className = 'font-metric-price text-metric-price text-on-surface tabular-nums block truncate';
             nilaiTarif.textContent = formatRupiahJs(hargaAngka);
-            if (hargaAngka > 0 && item.satuan_harga) {
+            if (item.satuan_harga) {
                 const spanSatuan = document.createElement('span');
                 spanSatuan.className = 'font-body-sm text-body-sm text-outline font-normal';
                 spanSatuan.textContent = ' ' + String(item.satuan_harga);
                 nilaiTarif.appendChild(spanSatuan);
             }
+            kolomHarga.appendChild(labelTarif);
+            kolomHarga.appendChild(nilaiTarif);
         }
-        kolomHarga.appendChild(labelTarif);
-        kolomHarga.appendChild(nilaiTarif);
         bagianFooter.appendChild(kolomHarga);
 
         const wadahAksi = document.createElement('div');
-        wadahAksi.className = 'flex items-center gap-2 shrink-0';
+        wadahAksi.className = 'flex flex-wrap items-center gap-1.5 shrink-0';
 
-        if (koordinatItem) {
-            const tombolPeta = document.createElement('button');
-            tombolPeta.type = 'button';
-            tombolPeta.className = 'inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-outline-variant/80 text-on-surface hover:border-primary hover:text-primary text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
-            tombolPeta.setAttribute('aria-label', 'Tunjukkan jalur rute ke ' + String(item.nama || 'lokasi') + ' di peta');
+        if (entri.koordinat) {
+            const tombolRute = document.createElement('button');
+            tombolRute.type = 'button';
+            tombolRute.className = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary text-on-primary hover:bg-primary-container text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+            tombolRute.setAttribute('aria-label', 'Tampilkan rute menuju ' + String(item.nama || 'mitra'));
 
-            const ikonPeta = document.createElement('span');
-            ikonPeta.className = 'material-symbols-outlined text-sm text-primary';
-            ikonPeta.setAttribute('aria-hidden', 'true');
-            ikonPeta.textContent = 'directions';
-            tombolPeta.appendChild(ikonPeta);
+            const ikonRute = document.createElement('span');
+            ikonRute.className = 'material-symbols-outlined text-sm';
+            ikonRute.setAttribute('aria-hidden', 'true');
+            ikonRute.textContent = 'directions';
+            const teksRute = document.createElement('span');
+            teksRute.textContent = 'Rute';
+            tombolRute.appendChild(ikonRute);
+            tombolRute.appendChild(teksRute);
 
-            const teksBtn = document.createElement('span');
-            teksBtn.textContent = apakahSorotanUtama ? 'Lihat Jalur & Peta' : 'Jalur';
-            tombolPeta.appendChild(teksBtn);
-
-            tombolPeta.addEventListener('click', function (event) {
+            tombolRute.addEventListener('click', function (event) {
                 event.stopPropagation();
-                fokusPinDariKartu(kunciPin);
+                fokusPinDariDaftar(entri.id);
+                tampilkanJalurKeMitra(entri.id, { sesuaikanKamera: true });
             });
-            wadahAksi.appendChild(tombolPeta);
+            wadahAksi.appendChild(tombolRute);
+        }
+
+        if (entri.nomorTelepon) {
+            const tombolTelp = document.createElement('a');
+            tombolTelp.href = 'tel:' + entri.nomorTelepon.tautan;
+            tombolTelp.className = 'w-8 h-8 rounded-lg border border-outline-variant/80 text-on-surface hover:border-primary hover:text-primary flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+            tombolTelp.setAttribute('aria-label', 'Telepon ' + String(item.nama || 'mitra'));
+            tombolTelp.setAttribute('title', 'Telepon ' + entri.nomorTelepon.tampilan);
+            tombolTelp.addEventListener('click', function (event) { event.stopPropagation(); });
+            const ikonTelp = document.createElement('span');
+            ikonTelp.className = 'material-symbols-outlined text-sm';
+            ikonTelp.setAttribute('aria-hidden', 'true');
+            ikonTelp.textContent = 'call';
+            tombolTelp.appendChild(ikonTelp);
+            wadahAksi.appendChild(tombolTelp);
         }
 
         const urlEksternal = String(item.url_eksternal || '').trim();
@@ -1502,25 +2415,16 @@
             tautan.href = urlEksternal;
             tautan.target = '_blank';
             tautan.rel = 'noopener noreferrer';
-            tautan.className = apakahSorotanUtama
-                ? 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-primary text-primary hover:bg-primary hover:text-on-primary font-label-md text-label-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
-                : 'w-9 h-9 rounded-lg border border-primary text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
-            tautan.setAttribute('aria-label', 'Lihat layanan ' + String(item.nama || 'mitra'));
-            tautan.addEventListener('click', function (event) {
-                event.stopPropagation();
-            });
-
-            if (apakahSorotanUtama) {
-                const teksLink = document.createElement('span');
-                teksLink.textContent = 'Lihat Layanan';
-                tautan.appendChild(teksLink);
-            }
+            tautan.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-primary/50 text-primary hover:bg-primary/10 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+            tautan.addEventListener('click', function (event) { event.stopPropagation(); });
+            const teksLink = document.createElement('span');
+            teksLink.textContent = 'Lihat detail';
             const ikonLink = document.createElement('span');
             ikonLink.className = 'material-symbols-outlined text-sm';
             ikonLink.setAttribute('aria-hidden', 'true');
             ikonLink.textContent = 'open_in_new';
+            tautan.appendChild(teksLink);
             tautan.appendChild(ikonLink);
-
             wadahAksi.appendChild(tautan);
         }
 
@@ -1541,16 +2445,146 @@
             artikel.appendChild(bagianFooter);
         }
 
-        if (koordinatItem) {
+        if (entri.koordinat) {
+            // Mengklik nama mitra/kartu memfokuskan peta ke pin itu dan membuka card popup
             artikel.addEventListener('click', function () {
-                fokusPinDariKartu(kunciPin);
+                fokusPinDariDaftar(entri.id);
             });
-            kartuBerdasarkanKunci[kunciPin] = artikel;
+            artikel.addEventListener('mouseenter', function () {
+                terapkanHoverMitra(entri.id);
+            });
+            artikel.addEventListener('mouseleave', function () {
+                if (idHover === entri.id) {
+                    terapkanHoverMitra(null);
+                }
+            });
+            kartuBerdasarkanId[entri.id] = artikel;
         }
 
         return artikel;
     }
 
+    function renderSemuaKartuTerpadu() {
+        if (!wadahDaftarTerpaduEl) {
+            return;
+        }
+
+        const wadahFormTarif = document.getElementById('wadah-form-cek-tarif-mitra');
+        if (wadahFormTarif) {
+            const tampilkanFormTarif = formTarifSudahDibangun && kategoriTerpilih.has('transportasi');
+            wadahFormTarif.classList.toggle('hidden', !tampilkanFormTarif);
+        }
+
+        Object.keys(kartuBerdasarkanId).forEach(function (kunci) {
+            delete kartuBerdasarkanId[kunci];
+        });
+        wadahDaftarTerpaduEl.replaceChildren();
+
+        const daftarDalamRadius = ambilDaftarMitraDalamRadius();
+        const daftarTerfilter = ambilDaftarMitraTerfilter();
+        const jumlahDiLuarRadius = daftarSemuaMitra.length - daftarDalamRadius.length;
+
+        // Kumpulkan peringatan API yang sedang gagal agar selalu jelas bagi pengguna
+        const daftarPeringatanApi = [];
+        Object.keys(statusApiPerMitra).forEach(function (kode) {
+            const st = statusApiPerMitra[kode];
+            if (st && st.gagalMuat) {
+                daftarPeringatanApi.push(st.namaLayanan);
+            }
+        });
+
+        if (infoStatusDaftarEl) {
+            infoStatusDaftarEl.replaceChildren();
+
+            const teksInfo = document.createElement('span');
+            if (daftarPeringatanApi.length > 0) {
+                teksInfo.textContent = 'Menampilkan ' + daftarTerfilter.length + ' mitra' +
+                    (modeSemuaWilayah ? ' (semua wilayah).' : ' dalam radius ' + radiusAktifKm + ' km.') +
+                    ' • Sebagian API mitra gagal dimuat (' + daftarPeringatanApi.join(', ') + '), data dari API lain tetap tampil.';
+            } else {
+                teksInfo.textContent = 'Menampilkan ' + daftarTerfilter.length + ' layanan mitra' +
+                    (modeSemuaWilayah ? ' di semua wilayah Sumatera Utara.' : ' dalam radius ' + radiusAktifKm + ' km dari ' + titikPusatAktif.label + '.');
+            }
+            infoStatusDaftarEl.appendChild(teksInfo);
+
+            if (!modeSemuaWilayah && jumlahDiLuarRadius > 0) {
+                const tombolPerluas = document.createElement('button');
+                tombolPerluas.type = 'button';
+                tombolPerluas.className = 'text-xs font-semibold text-primary hover:underline shrink-0';
+                tombolPerluas.textContent = '+' + jumlahDiLuarRadius + ' layanan di luar ' + radiusAktifKm + ' km (Tampilkan Semua)';
+                tombolPerluas.addEventListener('click', function () {
+                    terapkanModeSemuaWilayah(true, true);
+                });
+                infoStatusDaftarEl.appendChild(tombolPerluas);
+            }
+        }
+
+        if (kategoriTerpilih.size === 0) {
+            const kotakKosong = document.createElement('div');
+            kotakKosong.className = 'sm:col-span-2 rounded-2xl bg-surface-container-low border border-surface-variant/50 p-6 text-center';
+            const p = document.createElement('p');
+            p.className = 'font-body-md text-body-md text-on-surface-variant';
+            p.textContent = 'Centang minimal satu kategori layanan di atas untuk menampilkan daftar dan pin peta.';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-on-primary text-xs font-semibold';
+            btn.textContent = 'Centang Semua Kategori';
+            btn.addEventListener('click', function () {
+                Object.keys(metaPerKodeMitra).forEach(function (kode) { kategoriTerpilih.add(kode); });
+                perbaruiTampilanCheckboxKategori();
+                centangSemuaMitraDalamRadius();
+                renderSemuaKartuTerpadu();
+                renderLayerPinPeta();
+                sesuaikanBatasPeta();
+            });
+            kotakKosong.appendChild(p);
+            kotakKosong.appendChild(btn);
+            wadahDaftarTerpaduEl.appendChild(kotakKosong);
+            sinkronkanCheckboxDaftar();
+            return;
+        }
+
+        if (daftarTerfilter.length === 0) {
+            const kotakKosong = document.createElement('div');
+            kotakKosong.className = 'sm:col-span-2 rounded-2xl bg-surface-container-low border border-surface-variant/50 p-6 text-center';
+            const ikonKosong = document.createElement('span');
+            ikonKosong.className = 'material-symbols-outlined text-3xl text-outline';
+            ikonKosong.setAttribute('aria-hidden', 'true');
+            ikonKosong.textContent = jumlahDiLuarRadius > 0 ? 'location_searching' : 'search_off';
+            const pKosong = document.createElement('p');
+            pKosong.className = 'font-body-md text-body-md text-on-surface-variant mt-2';
+            pKosong.textContent = (!modeSemuaWilayah && jumlahDiLuarRadius > 0)
+                ? 'Tidak ada layanan yang cocok dalam radius ' + radiusAktifKm + ' km (' + jumlahDiLuarRadius + ' layanan tersedia di luar radius).'
+                : 'Tidak ada layanan mitra yang cocok dengan kata kunci atau filter yang dipilih.';
+            kotakKosong.appendChild(ikonKosong);
+            kotakKosong.appendChild(pKosong);
+
+            if (!modeSemuaWilayah && jumlahDiLuarRadius > 0) {
+                const btnSemua = document.createElement('button');
+                btnSemua.type = 'button';
+                btnSemua.className = 'mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-primary text-primary hover:bg-primary hover:text-on-primary text-xs font-semibold transition-colors';
+                btnSemua.textContent = 'Tampilkan Semua Wilayah';
+                btnSemua.addEventListener('click', function () {
+                    terapkanModeSemuaWilayah(true, true);
+                });
+                kotakKosong.appendChild(btnSemua);
+            }
+
+            wadahDaftarTerpaduEl.appendChild(kotakKosong);
+            sinkronkanCheckboxDaftar();
+            return;
+        }
+
+        daftarTerfilter.forEach(function (entri, posisi) {
+            wadahDaftarTerpaduEl.appendChild(buatKartuMitra(entri, posisi === 0));
+        });
+
+        sinkronkanCheckboxDaftar();
+    }
+
+    // =========================================================================
+    // SIMULASI FORM CEK TARIF TRANSPORTASI
+    // =========================================================================
     function bangunFormCekTarifTransportasi(infoTransport) {
         const wadahForm = document.getElementById('wadah-form-cek-tarif-mitra');
         if (!wadahForm || !infoTransport || !Array.isArray(infoTransport.daftar_lokasi) || infoTransport.daftar_lokasi.length === 0) {
@@ -1564,12 +2598,8 @@
         const namaTujuanTerdekat = String(infoTransport.nama_tujuan_terdekat || '');
         const jarakKeWisataKm = Number(infoTransport.jarak_ke_wisata_km || 0);
 
-        const lokasiSumut = daftarLokasi.filter(function (l) {
-            return Boolean(l.dalam_sumut);
-        });
-        const lokasiNasional = daftarLokasi.filter(function (l) {
-            return !l.dalam_sumut;
-        });
+        const lokasiSumut = daftarLokasi.filter(function (l) { return Boolean(l.dalam_sumut); });
+        const lokasiNasional = daftarLokasi.filter(function (l) { return !l.dalam_sumut; });
 
         const kotak = document.createElement('div');
         kotak.className = 'rounded-2xl border border-surface-variant/70 bg-surface-container-low p-4 sm:p-5';
@@ -1714,8 +2744,8 @@
 
             const data = responJson.data || {};
             const rute = data.rute || {};
-            const asalNama = rute.asal && rute.asal.nama_lokasi ? rute.asal.nama_lokasi : '-';
-            const tujuanNama = rute.tujuan && rute.tujuan.nama_lokasi ? rute.tujuan.nama_lokasi : '-';
+            const asalNama = rute.asal && rute.asal.nama_lokasi ? rute.asal.nama_lokasi : '';
+            const tujuanNama = rute.tujuan && rute.tujuan.nama_lokasi ? rute.tujuan.nama_lokasi : '';
             const jarakKm = typeof rute.jarak_km === 'number' ? rute.jarak_km : (rute.jarak_km || 0);
             const pilihan = Array.isArray(data.pilihan_transportasi) ? data.pilihan_transportasi : [];
 
@@ -1737,7 +2767,7 @@
             if (pilihan.length === 0) {
                 const kosong = document.createElement('p');
                 kosong.className = 'rounded-xl border border-surface-variant bg-surface-container-lowest px-4 py-3 text-sm text-on-surface-variant';
-                kosong.textContent = 'Belum ada jadwal armada langsung pada rute dan jam keberangkatan tersebut. Coba rute antar-terminal/stasiun utama atau ubah jam berangkat.';
+                kosong.textContent = 'Belum ada jadwal armada langsung pada rute dan jam keberangkatan tersebut.';
                 wadahHasil.appendChild(kosong);
                 return;
             }
@@ -1758,14 +2788,14 @@
 
                 const detailJadwal = document.createElement('p');
                 detailJadwal.className = 'text-xs text-on-surface-variant mt-0.5 tabular-nums';
-                detailJadwal.textContent = (opsi.jenis_transport || '-') + ' • Berlaku ' + (opsi.jam_berlaku || '-');
+                detailJadwal.textContent = [opsi.jenis_transport, opsi.jam_berlaku ? ('Berlaku ' + opsi.jam_berlaku) : ''].filter(Boolean).join(' • ');
 
                 kolomKiri.appendChild(namaArmada);
                 kolomKiri.appendChild(detailJadwal);
 
                 const hargaEl = document.createElement('span');
                 hargaEl.className = 'text-sm font-bold text-primary shrink-0 tabular-nums';
-                hargaEl.textContent = opsi.estimasi_tarif_format || '-';
+                hargaEl.textContent = opsi.estimasi_tarif_format || formatRupiahJs(opsi.estimasi_tarif || 0);
 
                 itemEl.appendChild(kolomKiri);
                 itemEl.appendChild(hargaEl);
@@ -1794,11 +2824,7 @@
             tampilkanStatusTarif('Memuat estimasi tarif dan jadwal perjalanan...', false);
 
             try {
-                const parameter = new URLSearchParams({
-                    id_asal: idAsal,
-                    id_tujuan: idTujuan,
-                    jam: jam,
-                });
+                const parameter = new URLSearchParams({ id_asal: idAsal, id_tujuan: idTujuan, jam: jam });
                 const respon = await fetch(urlProxyTarif + '?' + parameter.toString(), {
                     headers: { Accept: 'application/json' },
                 });
@@ -1808,7 +2834,6 @@
                     tampilkanStatusTarif(isiJson.pesan || 'Gagal menghitung tarif rute transportasi.', true);
                     return;
                 }
-
                 renderHasilTarif(isiJson);
             } catch (kesalahan) {
                 tampilkanStatusTarif('Koneksi ke proxy API transportasi terputus. Coba ulangi beberapa saat lagi.', true);
@@ -1818,88 +2843,208 @@
         });
     }
 
-    /**
-     * Memperbarui pin & daftar terfilter untuk satu kategori mitra berdasarkan radius aktif.
-     */
-    function perbaruiDataMitraTunggal(kodeMitra, dataMitra, gagalMuat) {
-        const jumlahEl = wadahMitra.querySelector('[data-jumlah-mitra="' + kodeMitra + '"]');
-        const titikEl = wadahMitra.querySelector('[data-titik-mitra="' + kodeMitra + '"]');
+    // =========================================================================
+    // KONTROL PUSAT RADIUS & SLIDER REAL-TIME
+    // =========================================================================
+    function perbaruiTampilanKontrolRadius() {
+        if (sliderRadiusEl) {
+            sliderRadiusEl.value = String(radiusAktifKm);
+            sliderRadiusEl.disabled = modeSemuaWilayah;
+        }
+        if (nilaiRadiusEl) {
+            nilaiRadiusEl.textContent = modeSemuaWilayah ? 'Semua' : (radiusAktifKm + ' km');
+        }
+        if (cekSemuaWilayahEl) {
+            cekSemuaWilayahEl.checked = modeSemuaWilayah;
+        }
+        if (labelPusatAktifEl && titikPusatAktif) {
+            labelPusatAktifEl.textContent = 'Pusat: ' + titikPusatAktif.label;
+        }
+    }
 
-        const daftarMentah = dataMitra && Array.isArray(dataMitra.daftar_item) ? dataMitra.daftar_item : [];
-        const apakahLive = Boolean(dataMitra && dataMitra.sumber_data === 'api_mitra');
-
-        // Hitung jarak otomatis memakai map.distance() dan validasi koordinat tiap item
-        const daftarTerurut = daftarMentah
-            .map(function (item) {
-                const salinan = Object.assign({}, item);
-                const koor = validasiKoordinatJs(salinan.latitude, salinan.longitude);
-                if (!koor) {
-                    salinan.latitude = null;
-                    salinan.longitude = null;
-                    salinan.koordinat_valid = false;
-                    salinan.jarak_km = null;
-                } else {
-                    salinan.latitude = koor.lat;
-                    salinan.longitude = koor.lng;
-                    salinan.koordinat_valid = true;
-
-                    if (koordinatDestinasi) {
-                        salinan.jarak_km = hitungJarakKmJs(
-                            koordinatDestinasi.lat,
-                            koordinatDestinasi.lng,
-                            koor.lat,
-                            koor.lng
-                        );
-                    } else {
-                        const jarakMentah = salinan.jarak_km;
-                        const jarakValid = typeof jarakMentah !== 'boolean' &&
-                            jarakMentah !== null &&
-                            jarakMentah !== undefined &&
-                            String(jarakMentah).trim() !== '' &&
-                            Number.isFinite(Number(jarakMentah));
-                        salinan.jarak_km = jarakValid ? Number(jarakMentah) : null;
-                    }
-                }
-                return salinan;
-            })
-            .sort(function (a, b) {
-                const jarakA = typeof a.jarak_km === 'number' ? a.jarak_km : 999999;
-                const jarakB = typeof b.jarak_km === 'number' ? b.jarak_km : 999999;
-                return jarakA - jarakB;
-            });
-
-        dataMentahPerMitra[kodeMitra] = {
-            dataMitra: Object.assign({}, dataMitra, { daftar_item: daftarTerurut }),
-            gagalMuat: Boolean(gagalMuat),
-        };
-
-        let daftarTampil = daftarTerurut;
-        let jumlahDiLuarRadius = 0;
-
-        if (koordinatDestinasi && typeof radiusAktifKm === 'number' && radiusAktifKm > 0) {
-            daftarTampil = daftarTerurut.filter(function (item) {
-                return typeof item.jarak_km === 'number' && item.jarak_km <= radiusAktifKm;
-            });
-            jumlahDiLuarRadius = daftarTerurut.length - daftarTampil.length;
+    function ubahTitikPusat(lat, lng, mode, label, tampilkanPinGeser) {
+        const koorSah = validasiKoordinatJs(lat, lng);
+        if (!koorSah) {
+            return;
         }
 
-        daftarTampilPerMitra[kodeMitra] = daftarTampil;
-        hasilPerMitra[kodeMitra] = {
-            jumlahItem: daftarTampil.length,
-            jumlahTotal: daftarTerurut.length,
-            jumlahDiLuarRadius: jumlahDiLuarRadius,
+        titikPusatAktif = {
+            lat: koorSah.lat,
+            lng: koorSah.lng,
+            mode: mode,
+            label: String(label || 'Lokasi Pilihan'),
+        };
+
+        modeGeserPusatAktif = Boolean(tampilkanPinGeser);
+        if (tombolGeserPusatEl) {
+            tombolGeserPusatEl.setAttribute('aria-pressed', modeGeserPusatAktif ? 'true' : 'false');
+            tombolGeserPusatEl.classList.toggle('bg-primary', modeGeserPusatAktif);
+            tombolGeserPusatEl.classList.toggle('text-on-primary', modeGeserPusatAktif);
+            tombolGeserPusatEl.classList.toggle('bg-surface-container-lowest', !modeGeserPusatAktif);
+            tombolGeserPusatEl.classList.toggle('text-on-surface', !modeGeserPusatAktif);
+        }
+
+        perbaruiPinPusatPencarian(modeGeserPusatAktif);
+        perbaruiTampilanKontrolRadius();
+        perbaruiLingkaranRadiusPeta();
+        hitungUlangSemuaJarakDariPusat();
+        centangSemuaMitraDalamRadius();
+        perbaruiHitunganKategori();
+        renderSemuaKartuTerpadu();
+        renderLayerPinPeta();
+        sesuaikanBatasPeta();
+
+        if (idMitraRuteAktif && mitraBerdasarkanId[idMitraRuteAktif]) {
+            tampilkanJalurKeMitra(idMitraRuteAktif, { sesuaikanKamera: false });
+        }
+    }
+
+    function terapkanRadiusSlider(nilaiKm, sesuaikanKameraPeta, pertahankanStatusPeta) {
+        const angka = Number(nilaiKm);
+        radiusAktifKm = Number.isFinite(angka) ? Math.max(1, Math.min(50, Math.round(angka))) : 25;
+        modeSemuaWilayah = false;
+
+        if (!pertahankanStatusPeta) {
+            sembunyikanStatusPeta();
+        }
+
+        perbaruiTampilanKontrolRadius();
+        perbaruiLingkaranRadiusPeta();
+        centangSemuaMitraDalamRadius();
+        perbaruiHitunganKategori();
+        renderSemuaKartuTerpadu();
+        renderLayerPinPeta();
+
+        if (idMitraRuteAktif && !idTercentang.has(idMitraRuteAktif)) {
+            hapusJalurAktif();
+        }
+
+        if (sesuaikanKameraPeta) {
+            sesuaikanBatasPeta();
+        }
+    }
+
+    function terapkanModeSemuaWilayah(aktif, sesuaikanKameraPeta, pertahankanStatusPeta) {
+        modeSemuaWilayah = Boolean(aktif);
+        if (!pertahankanStatusPeta) {
+            sembunyikanStatusPeta();
+        }
+
+        perbaruiTampilanKontrolRadius();
+        perbaruiLingkaranRadiusPeta();
+        centangSemuaMitraDalamRadius();
+        perbaruiHitunganKategori();
+        renderSemuaKartuTerpadu();
+        renderLayerPinPeta();
+
+        if (sesuaikanKameraPeta) {
+            sesuaikanBatasPeta();
+        }
+    }
+
+    function sesuaikanRadiusOtomatisJikaKosong() {
+        if (modeSemuaWilayah || daftarSemuaMitra.length === 0) {
+            return;
+        }
+
+        const masukAwal = ambilDaftarMitraDalamRadius();
+        if (masukAwal.length > 0) {
+            return;
+        }
+
+        let adaDalam50Km = false;
+        for (let i = 0; i < daftarSemuaMitra.length; i += 1) {
+            const j = daftarSemuaMitra[i].jarakKm;
+            if (typeof j === 'number' && j <= 50) {
+                adaDalam50Km = true;
+                break;
+            }
+        }
+
+        if (adaDalam50Km) {
+            tampilkanStatusPeta('Belum ada mitra dalam radius 25 km; radius otomatis diperluas ke 50 km.', false);
+            terapkanRadiusSlider(50, true, true);
+        } else {
+            tampilkanStatusPeta('Mitra terdekat berada di luar radius 50 km; menampilkan semua wilayah Sumatera Utara.', false);
+            terapkanModeSemuaWilayah(true, true, true);
+        }
+    }
+
+    // =========================================================================
+    // PENGOLAHAN RESPON PARALEL DARI 4 PROXY API MITRA
+    // =========================================================================
+    function simpanDataMitraTunggal(kodeMitra, dataMitra, gagalMuat, pesanError) {
+        const titikEl = wadahMitra.querySelector('[data-titik-mitra="' + kodeMitra + '"]');
+        const apakahLive = Boolean(dataMitra && dataMitra.sumber_data === 'api_mitra');
+        const daftarMentah = dataMitra && Array.isArray(dataMitra.daftar_item) ? dataMitra.daftar_item : [];
+        const namaLayananDefault = (metaPerKodeMitra[kodeMitra] && metaPerKodeMitra[kodeMitra].nama_layanan) || kodeMitra;
+
+        // Bersihkan entri lama untuk kodeMitra ini sebelum menyimpan hasil baru
+        daftarSemuaMitra = daftarSemuaMitra.filter(function (entri) {
+            if (entri.kodeMitra === kodeMitra) {
+                delete mitraBerdasarkanId[entri.id];
+                return false;
+            }
+            return true;
+        });
+
+        let jumlahValid = 0;
+        let jumlahInvalid = 0;
+
+        daftarMentah.forEach(function (itemMentah, indeks) {
+            const item = Object.assign({}, itemMentah);
+            const koor = validasiKoordinatJs(
+                item.latitude !== undefined ? item.latitude : item.lat,
+                item.longitude !== undefined ? item.longitude : item.lng
+            );
+
+            if (koor) {
+                item.latitude = koor.lat;
+                item.longitude = koor.lng;
+                item.koordinat_valid = true;
+                jumlahValid += 1;
+            } else {
+                item.latitude = null;
+                item.longitude = null;
+                item.koordinat_valid = false;
+                jumlahInvalid += 1;
+            }
+
+            const idUnik = String(item.id || (kodeMitra + ':' + (indeks + 1)));
+            const entri = {
+                id: idUnik,
+                kodeMitra: kodeMitra,
+                namaLayanan: String(dataMitra.nama_layanan || namaLayananDefault),
+                item: item,
+                koordinat: koor,
+                jarakKm: (koor && titikPusatAktif)
+                    ? hitungJarakKmJs(titikPusatAktif.lat, titikPusatAktif.lng, koor.lat, koor.lng)
+                    : null,
+                nomorTelepon: ekstrakNomorTeleponJs(item),
+                nomorWa: formatNomorWhatsApp(item),
+            };
+
+            daftarSemuaMitra.push(entri);
+            mitraBerdasarkanId[idUnik] = entri;
+        });
+
+        statusApiPerMitra[kodeMitra] = {
+            namaLayanan: String((dataMitra && dataMitra.nama_layanan) || namaLayananDefault),
             apakahLive: apakahLive,
             gagalMuat: Boolean(gagalMuat),
+            jumlahTotal: daftarMentah.length,
+            jumlahValid: jumlahValid,
+            jumlahInvalid: jumlahInvalid,
+            pesanError: pesanError || null,
         };
-
-        if (jumlahEl) {
-            jumlahEl.textContent = '(' + daftarTampil.length + ')';
-        }
 
         if (titikEl) {
             titikEl.classList.remove('animate-pulse', 'bg-outline-variant');
             titikEl.setAttribute('data-live-api', apakahLive ? 'true' : 'false');
-            if (apakahLive) {
+            titikEl.classList.remove('bg-secondary', 'bg-amber-500', 'bg-error');
+            if (gagalMuat) {
+                titikEl.classList.add('bg-error');
+            } else if (apakahLive) {
                 titikEl.classList.add('bg-secondary');
             } else {
                 titikEl.classList.add('bg-amber-500');
@@ -1910,325 +3055,6 @@
             bangunFormCekTarifTransportasi(dataMitra.data_transportasi);
             formTarifSudahDibangun = true;
         }
-
-        // Bersihkan pin lama kategori ini sebelum membangun marker baru
-        Object.keys(pinBerdasarkanKunci).forEach(function (kunci) {
-            if (kunci.indexOf(kodeMitra + '_') === 0) {
-                delete pinBerdasarkanKunci[kunci];
-            }
-        });
-
-        const layerGrup = layerPerMitra[kodeMitra];
-        if (layerGrup) {
-            layerGrup.clearLayers();
-        }
-
-        daftarTampil.forEach(function (item, indeks) {
-            const koorPin = validasiKoordinatJs(item.latitude, item.longitude);
-            if (!koorPin || !layerGrup || typeof window.L === 'undefined') {
-                return;
-            }
-
-            const kunciPin = kodeMitra + '_' + indeks;
-            const marker = window.L.marker([koorPin.lat, koorPin.lng], {
-                icon: buatIkonPinLeaflet(kodeMitra, false),
-            }).addTo(layerGrup);
-
-            const kontenPopup = buatKontenPopupMitra(kodeMitra, item, kunciPin);
-            marker.bindPopup(kontenPopup.elemenKartu, {
-                maxWidth: 300,
-                minWidth: 256,
-            });
-
-            const entriPin = {
-                kodeMitra: kodeMitra,
-                marker: marker,
-                item: item,
-                koordinat: koorPin,
-                jarakKm: typeof item.jarak_km === 'number' ? item.jarak_km : null,
-                elemenInfoRute: kontenPopup.elemenInfoRute,
-            };
-
-            marker.on('click', function () {
-                sorotKartu(kunciPin);
-                tampilkanJalurKeMitra(kunciPin, entriPin, { sesuaikanKamera: false });
-            });
-
-            pinBerdasarkanKunci[kunciPin] = entriPin;
-        });
-    }
-
-    /**
-     * Merender gabungan kartu dari semua kategori yang sedang tercentang, diurutkan dari jarak terdekat.
-     */
-    function renderSemuaKartuTerpadu() {
-        if (!wadahDaftarTerpaduEl) {
-            return;
-        }
-
-        const wadahFormTarif = document.getElementById('wadah-form-cek-tarif-mitra');
-        if (wadahFormTarif) {
-            const tampilkanFormTarif = formTarifSudahDibangun && kategoriTerpilih.has('transportasi');
-            wadahFormTarif.classList.toggle('hidden', !tampilkanFormTarif);
-        }
-
-        Object.keys(kartuBerdasarkanKunci).forEach(function (kunci) {
-            delete kartuBerdasarkanKunci[kunci];
-        });
-        wadahDaftarTerpaduEl.replaceChildren();
-
-        if (kategoriTerpilih.size === 0) {
-            if (ringkasanRadiusEl) {
-                ringkasanRadiusEl.textContent = '0 kategori dicentang';
-            }
-            if (infoStatusDaftarEl) {
-                infoStatusDaftarEl.textContent = 'Tidak ada kategori mitra yang dicentang.';
-            }
-
-            const kotakKosongFilter = document.createElement('div');
-            kotakKosongFilter.className = 'sm:col-span-2 rounded-2xl bg-surface-container-low border border-surface-variant/50 p-6 text-center';
-
-            const ikonKosong = document.createElement('span');
-            ikonKosong.className = 'material-symbols-outlined text-3xl text-outline';
-            ikonKosong.setAttribute('aria-hidden', 'true');
-            ikonKosong.textContent = 'check_box_outline_blank';
-
-            const teksKosong = document.createElement('p');
-            teksKosong.className = 'font-body-md text-body-md text-on-surface-variant mt-2';
-            teksKosong.textContent = 'Centang minimal satu kategori mitra di atas untuk menampilkan pin di peta dan daftar layanan.';
-
-            const tombolCentangSemua = document.createElement('button');
-            tombolCentangSemua.type = 'button';
-            tombolCentangSemua.className = 'mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-on-primary hover:bg-primary-container text-xs font-semibold transition-colors';
-            tombolCentangSemua.textContent = 'Centang Semua Kategori';
-            tombolCentangSemua.addEventListener('click', function () {
-                Object.keys(metaPerKodeMitra).forEach(function (kode) {
-                    kategoriTerpilih.add(kode);
-                });
-                perbaruiTampilanCheckbox();
-                sinkronkanLayerPetaDenganFilter();
-                renderSemuaKartuTerpadu();
-                sesuaikanBatasPeta();
-            });
-
-            kotakKosongFilter.appendChild(ikonKosong);
-            kotakKosongFilter.appendChild(teksKosong);
-            kotakKosongFilter.appendChild(tombolCentangSemua);
-            wadahDaftarTerpaduEl.appendChild(kotakKosongFilter);
-            return;
-        }
-
-        const gabunganItem = [];
-        let totalDiLuarRadius = 0;
-        let totalPinPeta = 0;
-        const daftarNamaOffline = [];
-
-        daftarMitraMeta.forEach(function (meta) {
-            const kodeMitra = String(meta.kode_mitra || '');
-            if (!kategoriTerpilih.has(kodeMitra)) {
-                return;
-            }
-
-            const ringkasanMitra = hasilPerMitra[kodeMitra];
-            if (ringkasanMitra) {
-                totalDiLuarRadius += Number(ringkasanMitra.jumlahDiLuarRadius || 0);
-                if (ringkasanMitra.jumlahTotal === 0 && (ringkasanMitra.gagalMuat || !ringkasanMitra.apakahLive)) {
-                    daftarNamaOffline.push(String(meta.nama_layanan || kodeMitra));
-                }
-            }
-
-            const daftar = daftarTampilPerMitra[kodeMitra] || [];
-            daftar.forEach(function (item, indeks) {
-                if (validasiKoordinatJs(item.latitude, item.longitude)) {
-                    totalPinPeta += 1;
-                }
-                gabunganItem.push({
-                    kodeMitra: kodeMitra,
-                    indeks: indeks,
-                    namaLayanan: String(meta.nama_layanan || kodeMitra),
-                    item: item,
-                });
-            });
-        });
-
-        // Urutkan seluruh gabungan kartu dari jarak terdekat ke destinasi wisata
-        gabunganItem.sort(function (a, b) {
-            const jarakA = typeof a.item.jarak_km === 'number' ? a.item.jarak_km : 999999;
-            const jarakB = typeof b.item.jarak_km === 'number' ? b.item.jarak_km : 999999;
-            if (jarakA !== jarakB) {
-                return jarakA - jarakB;
-            }
-            return a.indeks - b.indeks;
-        });
-
-        const labelRadius = (typeof radiusAktifKm === 'number' && radiusAktifKm > 0)
-            ? ('radius ' + radiusAktifKm + ' km')
-            : 'semua wilayah';
-
-        if (ringkasanRadiusEl) {
-            ringkasanRadiusEl.textContent = totalPinPeta + ' pin mitra tampil (' + labelRadius + ')';
-        }
-
-        if (infoStatusDaftarEl) {
-            infoStatusDaftarEl.replaceChildren();
-            const spanRingkas = document.createElement('span');
-            let teksRingkas = 'Menampilkan ' + gabunganItem.length + ' layanan dari ' +
-                kategoriTerpilih.size + ' kategori tercentang (' + labelRadius + ', diurutkan terdekat).';
-            if (daftarNamaOffline.length > 0) {
-                teksRingkas += ' • Offline/kosong: ' + daftarNamaOffline.join(', ') + '.';
-            }
-            spanRingkas.textContent = teksRingkas;
-            infoStatusDaftarEl.appendChild(spanRingkas);
-
-            if (totalDiLuarRadius > 0 && typeof radiusAktifKm === 'number') {
-                const tombolPerluas = document.createElement('button');
-                tombolPerluas.type = 'button';
-                tombolPerluas.className = 'text-xs font-semibold text-primary hover:underline shrink-0';
-                tombolPerluas.textContent = '+' + totalDiLuarRadius + ' layanan di luar ' + radiusAktifKm + ' km (Tampilkan Semua)';
-                tombolPerluas.addEventListener('click', function () {
-                    terapkanPerubahanRadius('semua');
-                });
-                infoStatusDaftarEl.appendChild(tombolPerluas);
-            }
-        }
-
-        if (gabunganItem.length === 0) {
-            const kotakKosong = document.createElement('div');
-            kotakKosong.className = 'sm:col-span-2 rounded-2xl bg-surface-container-low border border-surface-variant/50 p-6 text-center';
-
-            const ikonKosong = document.createElement('span');
-            ikonKosong.className = 'material-symbols-outlined text-3xl text-outline';
-            ikonKosong.setAttribute('aria-hidden', 'true');
-            ikonKosong.textContent = totalDiLuarRadius > 0 ? 'location_searching' : 'cloud_off';
-
-            const teksKosong = document.createElement('p');
-            teksKosong.className = 'font-body-md text-body-md text-on-surface-variant mt-2';
-
-            if (totalDiLuarRadius > 0 && typeof radiusAktifKm === 'number') {
-                teksKosong.textContent = 'Belum ada layanan mitra dalam radius ' + radiusAktifKm + ' km untuk kategori tercentang (' + totalDiLuarRadius + ' layanan tersedia di jarak lebih jauh).';
-
-                const tombolSemuaWilayah = document.createElement('button');
-                tombolSemuaWilayah.type = 'button';
-                tombolSemuaWilayah.className = 'mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-primary text-primary hover:bg-primary hover:text-on-primary text-xs font-semibold transition-colors';
-                const ikonWilayah = document.createElement('span');
-                ikonWilayah.className = 'material-symbols-outlined text-sm';
-                ikonWilayah.setAttribute('aria-hidden', 'true');
-                ikonWilayah.textContent = 'public';
-                const labelWilayah = document.createElement('span');
-                labelWilayah.textContent = 'Tampilkan di Semua Wilayah';
-                tombolSemuaWilayah.appendChild(ikonWilayah);
-                tombolSemuaWilayah.appendChild(labelWilayah);
-                tombolSemuaWilayah.addEventListener('click', function () {
-                    terapkanPerubahanRadius('semua');
-                });
-
-                kotakKosong.appendChild(ikonKosong);
-                kotakKosong.appendChild(teksKosong);
-                kotakKosong.appendChild(tombolSemuaWilayah);
-            } else {
-                teksKosong.textContent = 'Belum ada layanan mitra tersedia untuk kategori tercentang di sekitar ' + kotaAktif + '.';
-                kotakKosong.appendChild(ikonKosong);
-                kotakKosong.appendChild(teksKosong);
-            }
-
-            wadahDaftarTerpaduEl.appendChild(kotakKosong);
-            return;
-        }
-
-        gabunganItem.forEach(function (entri, posisi) {
-            const kartuEl = buatKartuMitra(
-                entri.kodeMitra,
-                entri.indeks,
-                entri.item,
-                entri.namaLayanan,
-                posisi === 0
-            );
-            wadahDaftarTerpaduEl.appendChild(kartuEl);
-        });
-    }
-
-    function terapkanPerubahanRadius(nilaiMentah, pertahankanStatusPeta) {
-        const teksNilai = String(nilaiMentah || 'semua');
-        if (teksNilai === 'semua' || !koordinatDestinasi) {
-            radiusAktifKm = null;
-            if (pilihRadiusEl) {
-                pilihRadiusEl.value = 'semua';
-            }
-        } else {
-            const angkaRadius = Number(teksNilai);
-            radiusAktifKm = Number.isFinite(angkaRadius) && angkaRadius > 0 ? angkaRadius : 25;
-            if (pilihRadiusEl) {
-                pilihRadiusEl.value = String(radiusAktifKm);
-            }
-        }
-
-        if (!pertahankanStatusPeta && koordinatDestinasi) {
-            sembunyikanStatusPeta();
-        }
-
-        perbaruiLingkaranRadiusPeta();
-
-        Object.keys(dataMentahPerMitra).forEach(function (kodeMitra) {
-            const arsip = dataMentahPerMitra[kodeMitra];
-            if (arsip) {
-                perbaruiDataMitraTunggal(kodeMitra, arsip.dataMitra, arsip.gagalMuat);
-            }
-        });
-
-        if (kunciPinRuteAktif && !pinBerdasarkanKunci[kunciPinRuteAktif]) {
-            hapusJalurAktif();
-        }
-
-        sinkronkanLayerPetaDenganFilter();
-        renderSemuaKartuTerpadu();
-        sesuaikanBatasPeta();
-    }
-
-    function sesuaikanRadiusOtomatisJikaKosong() {
-        if (!koordinatDestinasi || typeof radiusAktifKm !== 'number') {
-            return false;
-        }
-
-        let jumlahMasukRadiusAwal = 0;
-        let jumlahTotalSemuaWilayah = 0;
-
-        Object.keys(hasilPerMitra).forEach(function (kode) {
-            const ringkasan = hasilPerMitra[kode];
-            if (ringkasan) {
-                jumlahMasukRadiusAwal += ringkasan.jumlahItem;
-                jumlahTotalSemuaWilayah += ringkasan.jumlahTotal;
-            }
-        });
-
-        if (jumlahMasukRadiusAwal > 0 || jumlahTotalSemuaWilayah === 0) {
-            return false;
-        }
-
-        const kandidatRadius = [50, 100];
-        for (let i = 0; i < kandidatRadius.length; i += 1) {
-            const r = kandidatRadius[i];
-            let adaDalamKandidat = false;
-
-            Object.keys(dataMentahPerMitra).forEach(function (kode) {
-                const daftar = dataMentahPerMitra[kode]?.dataMitra?.daftar_item || [];
-                daftar.forEach(function (item) {
-                    const koor = validasiKoordinatJs(item.latitude, item.longitude);
-                    if (koor && hitungJarakKmJs(koordinatDestinasi.lat, koordinatDestinasi.lng, koor.lat, koor.lng) <= r) {
-                        adaDalamKandidat = true;
-                    }
-                });
-            });
-
-            if (adaDalamKandidat) {
-                tampilkanStatusPeta('Belum ada mitra dalam radius 25 km; radius otomatis disesuaikan ke ' + r + ' km.');
-                terapkanPerubahanRadius(String(r), true);
-                return true;
-            }
-        }
-
-        tampilkanStatusPeta('Layanan mitra berada di luar 100 km dari titik wisata; menampilkan semua wilayah.');
-        terapkanPerubahanRadius('semua', true);
-        return true;
     }
 
     async function muatSemuaMitraSecaraParalel() {
@@ -2243,7 +3069,7 @@
             parameterDasar.set('lng', String(koordinatDestinasi.lng));
         }
 
-        // Jalankan fetch ke 4 endpoint proxy mitra secara paralel dengan Promise.allSettled()
+        // Panggil seluruh API mitra paralel via Promise.allSettled() agar kegagalan 1 API tidak merusak API lain
         const daftarJanji = daftarMitraMeta.map(function (meta) {
             const kodeMitra = String(meta.kode_mitra || '');
             const urlEndpoint = urlProxyMitra + '/' + encodeURIComponent(kodeMitra) + '?' + parameterDasar.toString();
@@ -2257,28 +3083,51 @@
                 })
                 .then(function (isiJson) {
                     if (!isiJson || isiJson.status !== 'berhasil' || !isiJson.data) {
-                        throw new Error('Payload tidak valid');
+                        throw new Error('Format respons tidak valid');
                     }
-                    perbaruiDataMitraTunggal(kodeMitra, isiJson.data, false);
+                    simpanDataMitraTunggal(kodeMitra, isiJson.data, false, null);
                     return { kodeMitra: kodeMitra, data: isiJson.data };
                 })
                 .catch(function (kesalahan) {
-                    perbaruiDataMitraTunggal(kodeMitra, { nama_layanan: meta.nama_layanan, daftar_item: [] }, true);
+                    simpanDataMitraTunggal(
+                        kodeMitra,
+                        { nama_layanan: meta.nama_layanan, daftar_item: [] },
+                        true,
+                        kesalahan ? String(kesalahan.message || kesalahan) : 'Gagal memuat'
+                    );
                     throw kesalahan;
                 });
         });
 
         await Promise.allSettled(daftarJanji);
 
-        const sudahDisesuaikanOtomatis = sesuaikanRadiusOtomatisJikaKosong();
-        if (!sudahDisesuaikanOtomatis) {
-            sinkronkanLayerPetaDenganFilter();
-            renderSemuaKartuTerpadu();
-            sesuaikanBatasPeta();
+        hitungUlangSemuaJarakDariPusat();
+        centangSemuaMitraDalamRadius();
+        perbaruiHitunganKategori();
+
+        const daftarGagal = Object.keys(statusApiPerMitra).filter(function (kode) {
+            return statusApiPerMitra[kode].gagalMuat;
+        });
+        if (daftarGagal.length > 0) {
+            const namaGagal = daftarGagal.map(function (kode) {
+                return statusApiPerMitra[kode].namaLayanan;
+            });
+            tampilkanStatusPeta(
+                'Peringatan: gagal terhubung ke ' + namaGagal.join(', ') + '. Layanan dari API mitra lain tetap ditampilkan.',
+                true
+            );
         }
+
+        sesuaikanRadiusOtomatisJikaKosong();
+        renderSemuaKartuTerpadu();
+        renderLayerPinPeta();
+        sesuaikanBatasPeta();
     }
 
-    daftarCheckboxMitra.forEach(function (checkbox) {
+    // =========================================================================
+    // EVENT LISTENERS KONTROL INTERAKTIF
+    // =========================================================================
+    daftarCheckboxKategori.forEach(function (checkbox) {
         checkbox.addEventListener('change', function () {
             const kode = checkbox.getAttribute('data-filter-mitra');
             if (!kode) {
@@ -2289,15 +3138,14 @@
             } else {
                 kategoriTerpilih.delete(kode);
             }
-            perbaruiTampilanCheckbox();
-            sinkronkanLayerPetaDenganFilter();
+            perbaruiTampilanCheckboxKategori();
             renderSemuaKartuTerpadu();
-            sesuaikanBatasPeta();
+            renderLayerPinPeta();
         });
     });
 
-    if (tombolPilihSemuaEl) {
-        tombolPilihSemuaEl.addEventListener('click', function () {
+    if (tombolPilihSemuaKategoriEl) {
+        tombolPilihSemuaKategoriEl.addEventListener('click', function () {
             const semuaKode = Object.keys(metaPerKodeMitra);
             const semuaTercentang = kategoriTerpilih.size === semuaKode.length;
             kategoriTerpilih.clear();
@@ -2306,23 +3154,259 @@
                     kategoriTerpilih.add(kode);
                 });
             }
-            perbaruiTampilanCheckbox();
-            sinkronkanLayerPetaDenganFilter();
+            perbaruiTampilanCheckboxKategori();
             renderSemuaKartuTerpadu();
-            sesuaikanBatasPeta();
+            renderLayerPinPeta();
         });
     }
 
-    if (pilihRadiusEl) {
-        pilihRadiusEl.addEventListener('change', function () {
-            terapkanPerubahanRadius(pilihRadiusEl.value, false);
+    if (sliderRadiusEl) {
+        sliderRadiusEl.addEventListener('input', function () {
+            terapkanRadiusSlider(sliderRadiusEl.value, false, false);
+            window.clearTimeout(timerFitRadius);
+            timerFitRadius = window.setTimeout(function () {
+                sesuaikanBatasPeta();
+            }, 180);
+        });
+        sliderRadiusEl.addEventListener('change', function () {
+            window.clearTimeout(timerFitRadius);
+            terapkanRadiusSlider(sliderRadiusEl.value, true, false);
         });
     }
-    if (tombolFokusDestinasi) {
-        tombolFokusDestinasi.addEventListener('click', fokusKeDestinasiUtama);
+
+    if (cekSemuaWilayahEl) {
+        cekSemuaWilayahEl.addEventListener('change', function () {
+            terapkanModeSemuaWilayah(cekSemuaWilayahEl.checked, true, false);
+        });
     }
 
-    perbaruiTampilanCheckbox();
+    if (tombolFokusDestinasiEl) {
+        tombolFokusDestinasiEl.addEventListener('click', function () {
+            if (!koordinatDestinasi) {
+                tampilkanStatusPeta('Koordinat destinasi utama belum tersedia.', true);
+                return;
+            }
+            sembunyikanStatusPeta();
+            ubahTitikPusat(
+                koordinatDestinasi.lat,
+                koordinatDestinasi.lng,
+                'destinasi',
+                String(infoDestinasi.nama || kotaAktif),
+                false
+            );
+            if (pinDestinasiUtama) {
+                pinDestinasiUtama.openPopup();
+            }
+        });
+    }
+
+    if (tombolGeserPusatEl) {
+        tombolGeserPusatEl.addEventListener('click', function () {
+            modeGeserPusatAktif = !modeGeserPusatAktif;
+            tombolGeserPusatEl.setAttribute('aria-pressed', modeGeserPusatAktif ? 'true' : 'false');
+            tombolGeserPusatEl.classList.toggle('bg-primary', modeGeserPusatAktif);
+            tombolGeserPusatEl.classList.toggle('text-on-primary', modeGeserPusatAktif);
+            tombolGeserPusatEl.classList.toggle('bg-surface-container-lowest', !modeGeserPusatAktif);
+            tombolGeserPusatEl.classList.toggle('text-on-surface', !modeGeserPusatAktif);
+            perbaruiPinPusatPencarian(modeGeserPusatAktif);
+
+            if (modeGeserPusatAktif) {
+                tampilkanStatusPeta('Geser pin pusat biru pada peta untuk memindahkan titik pusat radius pencarian.', false);
+                if (petaHybrid && titikPusatAktif) {
+                    petaHybrid.panTo([titikPusatAktif.lat, titikPusatAktif.lng]);
+                }
+            } else {
+                sembunyikanStatusPeta();
+            }
+        });
+    }
+
+    if (tombolLokasiSayaEl) {
+        tombolLokasiSayaEl.addEventListener('click', function () {
+            if (!('geolocation' in navigator)) {
+                tampilkanStatusPeta('Peramban Anda tidak mendukung fitur geolokasi.', true);
+                return;
+            }
+
+            tombolLokasiSayaEl.disabled = true;
+            tampilkanStatusPeta('Mengambil lokasi Anda saat ini...', false);
+
+            navigator.geolocation.getCurrentPosition(
+                function (posisi) {
+                    tombolLokasiSayaEl.disabled = false;
+                    sembunyikanStatusPeta();
+                    ubahTitikPusat(
+                        posisi.coords.latitude,
+                        posisi.coords.longitude,
+                        'lokasi_saya',
+                        'Lokasi Saya Saat Ini',
+                        true
+                    );
+                },
+                function (errorGeo) {
+                    tombolLokasiSayaEl.disabled = false;
+                    let pesan = 'Gagal mengambil lokasi Anda saat ini.';
+                    if (errorGeo && errorGeo.code === 1) {
+                        pesan = 'Akses lokasi ditolak oleh peramban. Izinkan akses lokasi atau gunakan pencarian alamat / pin geser.';
+                    } else if (errorGeo && errorGeo.code === 3) {
+                        pesan = 'Waktu pencarian lokasi habis. Silakan coba lagi atau geser pin pusat di peta.';
+                    }
+                    tampilkanStatusPeta(pesan, true);
+                },
+                { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+            );
+        });
+    }
+
+    function tutupDropdownAlamat() {
+        if (hasilCariAlamatEl) {
+            hasilCariAlamatEl.replaceChildren();
+            hasilCariAlamatEl.classList.add('hidden');
+        }
+    }
+
+    if (formCariAlamatEl && inputCariAlamatEl && hasilCariAlamatEl) {
+        formCariAlamatEl.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            const kataKunci = inputCariAlamatEl.value.trim();
+            if (kataKunci.length < 2) {
+                tampilkanStatusPeta('Masukkan minimal 2 huruf nama jalan atau lokasi di Sumatera Utara.', true);
+                return;
+            }
+            if (!urlProxyCariAlamat) {
+                return;
+            }
+
+            hasilCariAlamatEl.replaceChildren();
+            hasilCariAlamatEl.classList.remove('hidden');
+            const statusCari = document.createElement('p');
+            statusCari.className = 'px-3 py-2.5 text-xs text-on-surface-variant';
+            statusCari.textContent = 'Mencari alamat "' + kataKunci + '"...';
+            hasilCariAlamatEl.appendChild(statusCari);
+
+            try {
+                const respon = await fetch(urlProxyCariAlamat + '?q=' + encodeURIComponent(kataKunci), {
+                    headers: { Accept: 'application/json' },
+                });
+                const isiJson = await respon.json();
+                hasilCariAlamatEl.replaceChildren();
+
+                if (!respon.ok || isiJson.status !== 'berhasil') {
+                    const pGagal = document.createElement('p');
+                    pGagal.className = 'px-3 py-2.5 text-xs text-error';
+                    pGagal.textContent = (isiJson && isiJson.pesan) ? String(isiJson.pesan) : 'Pencarian alamat gagal.';
+                    hasilCariAlamatEl.appendChild(pGagal);
+                    return;
+                }
+
+                const daftarHasil = Array.isArray(isiJson.data) ? isiJson.data : [];
+                if (daftarHasil.length === 0) {
+                    const pKosong = document.createElement('p');
+                    pKosong.className = 'px-3 py-2.5 text-xs text-on-surface-variant';
+                    pKosong.textContent = 'Alamat tidak ditemukan. Coba kata kunci kecamatan atau kota di Sumut.';
+                    hasilCariAlamatEl.appendChild(pKosong);
+                    return;
+                }
+
+                daftarHasil.forEach(function (lokasi) {
+                    const btnItem = document.createElement('button');
+                    btnItem.type = 'button';
+                    btnItem.setAttribute('role', 'option');
+                    btnItem.className = 'w-full text-left px-3 py-2.5 text-xs text-on-surface hover:bg-surface-container border-b last:border-b-0 border-surface-variant/40 flex items-start gap-2 transition-colors';
+
+                    const ikonLokasi = document.createElement('span');
+                    ikonLokasi.className = 'material-symbols-outlined text-sm text-primary shrink-0 mt-0.5';
+                    ikonLokasi.setAttribute('aria-hidden', 'true');
+                    ikonLokasi.textContent = 'place';
+
+                    const teksLokasi = document.createElement('span');
+                    teksLokasi.className = 'line-clamp-2';
+                    teksLokasi.textContent = String(lokasi.nama || '');
+
+                    btnItem.appendChild(ikonLokasi);
+                    btnItem.appendChild(teksLokasi);
+                    btnItem.addEventListener('click', function () {
+                        tutupDropdownAlamat();
+                        sembunyikanStatusPeta();
+                        const labelPendek = String(lokasi.nama || kataKunci).split(',')[0].trim() || kataKunci;
+                        inputCariAlamatEl.value = labelPendek;
+                        ubahTitikPusat(lokasi.lat, lokasi.lng, 'alamat', labelPendek, true);
+                    });
+                    hasilCariAlamatEl.appendChild(btnItem);
+                });
+            } catch (kesalahan) {
+                hasilCariAlamatEl.replaceChildren();
+                const pErr = document.createElement('p');
+                pErr.className = 'px-3 py-2.5 text-xs text-error';
+                pErr.textContent = 'Koneksi pencarian alamat terputus. Coba ulangi beberapa saat lagi.';
+                hasilCariAlamatEl.appendChild(pErr);
+            }
+        });
+
+        document.addEventListener('click', function (event) {
+            if (!formCariAlamatEl.contains(event.target)) {
+                tutupDropdownAlamat();
+            }
+        });
+    }
+
+    if (inputCariPanelEl) {
+        inputCariPanelEl.addEventListener('input', function () {
+            kataKunciCari = inputCariPanelEl.value || '';
+            renderSemuaKartuTerpadu();
+            renderLayerPinPeta();
+        });
+    }
+
+    if (filterRatingEl) {
+        filterRatingEl.addEventListener('change', function () {
+            ratingMinimal = Number(filterRatingEl.value || 0);
+            renderSemuaKartuTerpadu();
+            renderLayerPinPeta();
+        });
+    }
+
+    if (filterBukaSekarangEl) {
+        filterBukaSekarangEl.addEventListener('change', function () {
+            hanyaBukaSekarang = Boolean(filterBukaSekarangEl.checked);
+            renderSemuaKartuTerpadu();
+            renderLayerPinPeta();
+        });
+    }
+
+    if (cekPilihSemuaItemEl) {
+        cekPilihSemuaItemEl.addEventListener('change', function () {
+            const daftarTerfilter = ambilDaftarMitraTerfilter();
+            if (cekPilihSemuaItemEl.checked) {
+                daftarTerfilter.forEach(function (entri) {
+                    if (entri.koordinat) {
+                        idTercentang.add(entri.id);
+                    }
+                });
+            } else {
+                daftarTerfilter.forEach(function (entri) {
+                    idTercentang.delete(entri.id);
+                });
+                if (idMitraRuteAktif && !idTercentang.has(idMitraRuteAktif)) {
+                    hapusJalurAktif();
+                }
+            }
+            renderLayerPinPeta();
+            sinkronkanCheckboxDaftar();
+        });
+    }
+
+    if (tombolHapusSemuaPilihanEl) {
+        tombolHapusSemuaPilihanEl.addEventListener('click', function () {
+            idTercentang.clear();
+            hapusJalurAktif();
+            renderLayerPinPeta();
+            sinkronkanCheckboxDaftar();
+        });
+    }
+
+    perbaruiTampilanKontrolRadius();
+    perbaruiTampilanCheckboxKategori();
     inisialisasiPetaLeaflet();
     muatSemuaMitraSecaraParalel();
 })();

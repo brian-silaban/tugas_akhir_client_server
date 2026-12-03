@@ -85,8 +85,9 @@ class MitraRekomendasiController extends BaseController
     }
 
     /**
-     * GET /mitra/rute?lat_asal=...&lng_asal=...&lat_tujuan=...&lng_tujuan=...
-     * Proxy rute jalan raya (OSRM) agar pemanggilan tetap melalui domain sendiri sesuai CSP.
+     * GET /mitra/rute?lat_asal=...&lng_asal=...&lat_tujuan=...&lng_tujuan=...&moda=mobil|motor|jalan_kaki
+     * Proxy rute jalan raya (OSRM) dengan dukungan pilihan moda, rute alternatif,
+     * serta pesan peringatan eksplisit bila rute darat tidak tersedia atau layanan sibuk.
      */
     public function rute(): ResponseInterface
     {
@@ -109,11 +110,20 @@ class MitraRekomendasiController extends BaseController
                 ]);
         }
 
+        $modaMentah = strtolower(trim((string) $this->request->getGet('moda')));
+        $modaAktif  = in_array($modaMentah, ['mobil', 'motor', 'jalan_kaki'], true) ? $modaMentah : 'mobil';
+
+        $profilOsrm = match ($modaAktif) {
+            'jalan_kaki' => 'foot',
+            default      => 'driving',
+        };
+
         [$latAsal, $lngAsal]     = $koordinatAsal;
         [$latTujuan, $lngTujuan] = $koordinatTujuan;
 
-        $kunciCache = 'jejaksumut_rute_osrm_' . md5(
-            number_format($latAsal, 4, '.', '') . ','
+        $kunciCache = 'jejaksumut_rute_osrm_v2_' . md5(
+            $modaAktif . '|'
+            . number_format($latAsal, 4, '.', '') . ','
             . number_format($lngAsal, 4, '.', '') . ';'
             . number_format($latTujuan, 4, '.', '') . ','
             . number_format($lngTujuan, 4, '.', '')
@@ -134,33 +144,46 @@ class MitraRekomendasiController extends BaseController
         }
 
         $urlOsrm = sprintf(
-            'https://router.project-osrm.org/route/v1/driving/%.6F,%.6F;%.6F,%.6F?overview=full&geometries=geojson',
+            'https://router.project-osrm.org/route/v1/%s/%.6F,%.6F;%.6F,%.6F?overview=full&geometries=geojson&alternatives=true&steps=false',
+            $profilOsrm,
             $lngAsal,
             $latAsal,
             $lngTujuan,
             $latTujuan
         );
 
-        $dataRute = null;
+        $dataRute        = null;
+        $sumberGagal     = 'gagal_layanan';
+        $pesanPeringatan = 'Server rute sedang tidak merespons. Menampilkan estimasi garis lurus sementara.';
+
         try {
             $klienHttp = Services::curlrequest([], null, null, false);
             $respon    = $klienHttp->request('GET', $urlOsrm, [
-                'timeout'     => 4,
-                'http_errors' => false,
-                'headers'     => [
+                'timeout'         => 5,
+                'connect_timeout' => 4,
+                'http_errors'     => false,
+                'headers'         => [
                     'Accept'     => 'application/json',
-                    'User-Agent' => 'JejakSumut/1.0',
+                    'User-Agent' => 'JejakSumut/1.0 (Client-Server Routing Proxy)',
                 ],
             ]);
 
-            if ($respon->getStatusCode() === 200) {
-                $isiJson      = json_decode((string) $respon->getBody(), true);
-                $rutePertama  = is_array($isiJson['routes'][0] ?? null) ? $isiJson['routes'][0] : null;
-                $titikGeoJson = is_array($rutePertama['geometry']['coordinates'] ?? null)
-                    ? $rutePertama['geometry']['coordinates']
-                    : [];
+            $statusHttp = $respon->getStatusCode();
+            $isiJson    = json_decode((string) $respon->getBody(), true);
+            $kodeOsrm   = is_array($isiJson) ? (string) ($isiJson['code'] ?? '') : '';
 
-                if (($isiJson['code'] ?? '') === 'Ok' && count($titikGeoJson) >= 2) {
+            if ($statusHttp === 200 && is_array($isiJson) && $kodeOsrm === 'Ok') {
+                $daftarRuteMentah = is_array($isiJson['routes'] ?? null) ? array_slice($isiJson['routes'], 0, 3) : [];
+                $daftarRuteBersih = [];
+
+                foreach ($daftarRuteMentah as $indeksRute => $ruteMentah) {
+                    if (! is_array($ruteMentah)) {
+                        continue;
+                    }
+                    $titikGeoJson = is_array($ruteMentah['geometry']['coordinates'] ?? null)
+                        ? $ruteMentah['geometry']['coordinates']
+                        : [];
+
                     $daftarKoordinat = [];
                     foreach ($titikGeoJson as $pasanganTitik) {
                         if (is_array($pasanganTitik) && count($pasanganTitik) >= 2) {
@@ -172,37 +195,78 @@ class MitraRekomendasiController extends BaseController
                         }
                     }
 
-                    if (count($daftarKoordinat) >= 2) {
-                        $jarakKm     = round(((float) ($rutePertama['distance'] ?? 0)) / 1000.0, 2);
-                        $durasiMenit = max(1, (int) round(((float) ($rutePertama['duration'] ?? 0)) / 60.0));
+                    if (count($daftarKoordinat) < 2) {
+                        continue;
+                    }
 
-                        $dataRute = [
-                            'sumber_rute'  => 'jalan_raya',
-                            'jarak_km'     => $jarakKm,
-                            'durasi_menit' => $durasiMenit,
-                            'koordinat'    => $daftarKoordinat,
-                        ];
+                    $jarakKm     = round(((float) ($ruteMentah['distance'] ?? 0)) / 1000.0, 2);
+                    $durasiMenit = $this->hitungDurasiMenitModa(
+                        $modaAktif,
+                        $jarakKm,
+                        (float) ($ruteMentah['duration'] ?? 0)
+                    );
 
-                        try {
-                            cache()->save($kunciCache, $dataRute, 600);
-                        } catch (Throwable $kesalahan) {
-                            // Abaikan bila penyimpanan cache gagal
-                        }
+                    $daftarRuteBersih[] = [
+                        'indeks'       => count($daftarRuteBersih),
+                        'label'        => count($daftarRuteBersih) === 0 ? 'Rute Utama' : 'Alternatif ' . count($daftarRuteBersih),
+                        'jarak_km'     => $jarakKm,
+                        'durasi_menit' => $durasiMenit,
+                        'koordinat'    => $daftarKoordinat,
+                    ];
+                }
+
+                if ($daftarRuteBersih !== []) {
+                    $ruteUtama = $daftarRuteBersih[0];
+                    $dataRute  = [
+                        'moda'             => $modaAktif,
+                        'sumber_rute'      => 'jalan_raya',
+                        'pesan_peringatan' => null,
+                        'jarak_km'         => $ruteUtama['jarak_km'],
+                        'durasi_menit'     => $ruteUtama['durasi_menit'],
+                        'koordinat'        => $ruteUtama['koordinat'],
+                        'daftar_rute'      => $daftarRuteBersih,
+                    ];
+
+                    try {
+                        cache()->save($kunciCache, $dataRute, 600);
+                    } catch (Throwable $kesalahan) {
+                        // Abaikan bila penyimpanan cache gagal
                     }
                 }
+            } elseif ($statusHttp === 429) {
+                $sumberGagal     = 'kuota_habis';
+                $pesanPeringatan = 'Batas permintaan layanan rute sementara tercapai. Menampilkan estimasi garis lurus; gunakan Google Maps untuk navigasi.';
+            } elseif ($statusHttp === 400 || in_array($kodeOsrm, ['NoRoute', 'NoSegment'], true)) {
+                $sumberGagal     = 'tidak_tersedia';
+                $pesanPeringatan = 'Jalur darat langsung tidak ditemukan (kemungkinan dipisahkan perairan atau di luar jangkauan jalan). Menampilkan estimasi garis lurus.';
             }
         } catch (Throwable $kesalahan) {
-            // Lanjutkan ke fallback garis lurus bila koneksi OSRM gagal atau timeout
+            // Pertahankan $sumberGagal = 'gagal_layanan'
         }
 
         if ($dataRute === null) {
+            $jarakLurusKm  = $this->hitungJarakGarisLurusKm($latAsal, $lngAsal, $latTujuan, $lngTujuan);
+            $durasiLurus   = $this->hitungDurasiMenitModa($modaAktif, $jarakLurusKm, 0.0);
+            $garisLurus    = [
+                [$latAsal, $lngAsal],
+                [$latTujuan, $lngTujuan],
+            ];
+
             $dataRute = [
-                'sumber_rute'  => 'garis_lurus',
-                'jarak_km'     => $this->hitungJarakGarisLurusKm($latAsal, $lngAsal, $latTujuan, $lngTujuan),
-                'durasi_menit' => null,
-                'koordinat'    => [
-                    [$latAsal, $lngAsal],
-                    [$latTujuan, $lngTujuan],
+                'moda'             => $modaAktif,
+                'sumber_rute'      => $sumberGagal,
+                'pesan_peringatan' => $pesanPeringatan,
+                'jarak_km'         => $jarakLurusKm,
+                'durasi_menit'     => $durasiLurus,
+                'koordinat'        => $garisLurus,
+                'daftar_rute'      => [
+                    [
+                        'indeks'       => 0,
+                        'label'        => 'Estimasi Garis Lurus',
+                        'jarak_km'     => $jarakLurusKm,
+                        'durasi_menit' => $durasiLurus,
+                        'koordinat'    => $garisLurus,
+                    ],
                 ],
             ];
         }
@@ -213,6 +277,148 @@ class MitraRekomendasiController extends BaseController
                 'status' => 'berhasil',
                 'data'   => $dataRute,
             ]);
+    }
+
+    /**
+     * GET /mitra/cari-alamat?q=...
+     * Proxy pencarian alamat/lokasi di Sumatera Utara (Nominatim OpenStreetMap) agar mematuhi CSP connect-src 'self'.
+     */
+    public function cariAlamat(): ResponseInterface
+    {
+        $kataKunci = trim((string) $this->request->getGet('q'));
+        $panjang   = mb_strlen($kataKunci);
+
+        if ($panjang < 2 || $panjang > 120) {
+            return $this->response
+                ->setStatusCode(ResponseInterface::HTTP_UNPROCESSABLE_ENTITY)
+                ->setJSON([
+                    'status' => 'gagal',
+                    'pesan'  => 'Kata kunci pencarian alamat minimal 2 karakter dan maksimal 120 karakter.',
+                    'data'   => [],
+                ]);
+        }
+
+        $kunciCache = 'jejaksumut_nominatim_v1_' . md5(strtolower($kataKunci));
+        try {
+            $hasilCache = cache($kunciCache);
+            if (is_array($hasilCache)) {
+                return $this->response
+                    ->setStatusCode(ResponseInterface::HTTP_OK)
+                    ->setJSON([
+                        'status' => 'berhasil',
+                        'data'   => $hasilCache,
+                    ]);
+            }
+        } catch (Throwable $kesalahan) {
+            // Lanjutkan memanggil Nominatim jika cache gagal dibaca
+        }
+
+        $queryCari = http_build_query([
+            'q'              => $kataKunci,
+            'format'         => 'json',
+            'limit'          => 5,
+            'addressdetails' => 1,
+            'countrycodes'   => 'id',
+            'viewbox'        => '97.0,4.5,100.5,0.2',
+        ]);
+        $urlNominatim = 'https://nominatim.openstreetmap.org/search?' . $queryCari;
+
+        try {
+            $klienHttp = Services::curlrequest([], null, null, false);
+            $respon    = $klienHttp->request('GET', $urlNominatim, [
+                'timeout'         => 4,
+                'connect_timeout' => 4,
+                'http_errors'     => false,
+                'headers'         => [
+                    'Accept'          => 'application/json',
+                    'Accept-Language' => 'id-ID,id;q=0.9',
+                    'User-Agent'      => 'JejakSumut/1.0 (Pendidikan Client-Server)',
+                ],
+            ]);
+
+            if ($respon->getStatusCode() !== 200) {
+                return $this->response
+                    ->setStatusCode(ResponseInterface::HTTP_SERVICE_UNAVAILABLE)
+                    ->setJSON([
+                        'status' => 'gagal',
+                        'pesan'  => 'Layanan pencarian alamat sedang tidak tersedia.',
+                        'data'   => [],
+                    ]);
+            }
+
+            $isiJson      = json_decode((string) $respon->getBody(), true);
+            $daftarLokasi = [];
+
+            if (is_array($isiJson)) {
+                foreach ($isiJson as $entri) {
+                    if (! is_array($entri)) {
+                        continue;
+                    }
+                    $koordinat = $this->validasiKoordinatQuery($entri['lat'] ?? null, $entri['lon'] ?? null);
+                    $nama      = trim((string) ($entri['display_name'] ?? ''));
+                    if ($koordinat === null || $nama === '') {
+                        continue;
+                    }
+
+                    $daftarLokasi[] = [
+                        'nama' => $nama,
+                        'lat'  => $koordinat[0],
+                        'lng'  => $koordinat[1],
+                    ];
+                }
+            }
+
+            try {
+                cache()->save($kunciCache, $daftarLokasi, 600);
+            } catch (Throwable $kesalahan) {
+                // Abaikan bila penyimpanan cache gagal
+            }
+
+            return $this->response
+                ->setStatusCode(ResponseInterface::HTTP_OK)
+                ->setJSON([
+                    'status' => 'berhasil',
+                    'data'   => $daftarLokasi,
+                ]);
+        } catch (Throwable $kesalahan) {
+            return $this->response
+                ->setStatusCode(ResponseInterface::HTTP_SERVICE_UNAVAILABLE)
+                ->setJSON([
+                    'status' => 'gagal',
+                    'pesan'  => 'Layanan pencarian alamat sedang tidak tersedia.',
+                    'data'   => [],
+                ]);
+        }
+    }
+
+    /**
+     * Menghitung estimasi durasi perjalanan (menit) yang realistis sesuai moda transportasi pilihan.
+     */
+    private function hitungDurasiMenitModa(string $modaAktif, float $jarakKm, float $durasiOsrmDetik): int
+    {
+        if ($modaAktif === 'jalan_kaki') {
+            if ($durasiOsrmDetik > 0 && $jarakKm > 0) {
+                $kecepatanKmh = ($jarakKm / ($durasiOsrmDetik / 3600.0));
+                if ($kecepatanKmh <= 8.0) {
+                    return max(1, (int) round($durasiOsrmDetik / 60.0));
+                }
+            }
+            // Kecepatan jalan kaki rata-rata 4.8 km/jam
+            return max(1, (int) round(($jarakKm / 4.8) * 60.0));
+        }
+
+        if ($modaAktif === 'motor') {
+            if ($durasiOsrmDetik > 0) {
+                return max(1, (int) round(($durasiOsrmDetik * 0.85) / 60.0));
+            }
+            return max(1, (int) round(($jarakKm / 45.0) * 60.0));
+        }
+
+        if ($durasiOsrmDetik > 0) {
+            return max(1, (int) round($durasiOsrmDetik / 60.0));
+        }
+
+        return max(1, (int) round(($jarakKm / 40.0) * 60.0));
     }
 
     /**

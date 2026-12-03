@@ -32,34 +32,41 @@ Dokumen ini berisi urutan lengkap demonstrasi aplikasi **JejakSumut** (*Jelajahi
 
 ---
 
-## 2. Eksplorasi Peta Interaktif Hybrid, Multi-Checkbox Filter & Radius Layanan
+## 2. Eksplorasi Peta Interaktif Hybrid, Marker Clustering, Radius & Checkbox Per Item
 
 Pada halaman **`/destinasi/{slug}`**, gulir ke seksi **"Layanan Mitra Sekitar ..."** (`#peta-hybrid-mitra`):
 
-1. **Tampilan Pin Mitra Otomatis & Radius Layanan (Ala Google Maps)**:
-   - Seluruh pin layanan mitra yang masuk ke dalam radius langsung tampil di peta tanpa tersembunyi oleh batasan zoom, dengan jarak otomatis dihitung memakai `map.distance()`.
-   - Ubah dropdown **Radius Layanan** (`5 km`, `10 km`, `25 km`, `50 km`, `100 km`, `Semua Wilayah`) untuk menunjukkan penyaringan pin dan kartu layanan secara real-time beserta lingkaran jangkauan radius (jika radius `25 km` kosong saat halaman dimuat, sistem otomatis menyesuaikan ke radius terdekat yang memiliki layanan).
-2. **Kotak Checkbox Multi-Pilih**:
-   - Centang/hapus centang satu atau lebih kotak kategori (**Transportasi**, **Kuliner**, **Penginapan**, **Tour Guide**) atau klik **Pilih Semua / Hapus Semua** untuk membuktikan bahwa pin di peta dan daftar kartu di bawah langsung tersinkronisasi persis sesuai kategori yang dicentang.
-3. **Kotak Legenda Warna Pin & Fokus Destinasi**:
+1. **Tampilan Semua Pin + Marker Clustering (Tanpa Batasan Zoom)**:
+   - Seluruh pin mitra tampil di semua level zoom tanpa pesan penyembunyian `zoom < 13`. Saat zoom jauh dan pin berdekatan, peta menggabungkannya menjadi **pin klaster berangka** yang otomatis pecah saat diklik atau di-zoom.
+2. **Radius Layanan Ala Google Maps & Titik Pusat Dinamis**:
+   - Ubah **Titik Pusat** menggunakan pencarian alamat (`/mitra/cari-alamat`), tombol **Lokasi Saya** (Geolocation), atau tombol **Geser Pusat** (pin pusat dapat digeser langsung).
+   - Geser **Slider Radius (`1–50 km`)** atau centang **Semua wilayah** untuk memperbarui lingkaran radius secara real-time, menyaring mitra terdekat, serta menampilkan hitungan `"X mitra dalam radius Y km"`.
+3. **Checkbox Per Item (`Indeterminate`) & Pemisahan 3 State**:
+   - Gunakan pencarian teks, filter rating (`4.0+`, `4.5+`, `4.8+`), filter **Buka sekarang**, dan kotak **kategori** untuk menyaring daftar.
+   - Centang atau hapus centang **checkbox pada masing-masing kartu mitra**, gunakan checkbox master **Pilih semua** (dengan state *indeterminate* otomatis saat sebagian terpilih), atau klik **Hapus semua pilihan**.
+   - Klik nama/kartu mitra untuk memfokuskan peta dan membuka kartu popup tanpa memunculkan pin lain; arahkan kursor (*hover*) untuk melihat sorotan sinkron antara daftar dan pin.
+4. **Kotak Legenda Warna Pin & Pusat Destinasi**:
    - Tunjukkan kotak **Keterangan Pin** di pojok kiri bawah peta: **Hijau** (Wisata), **Oranye** (Kuliner), **Biru** (Penginapan), **Ungu** (Transportasi), **Kuning** (Tour Guide).
-   - Klik **Fokus Destinasi** untuk mengembalikan kamera peta ke titik wisata utama dan membuka popup informasinya.
+   - Klik **Pusat Destinasi** untuk mengembalikan titik pusat dan kamera peta ke titik wisata utama.
 
 ---
 
-## 3. Jalur Rute ke Mitra (OSRM) & Kartu Mini Popup Informatif
+## 3. Jalur Rute Multi-Moda (OSRM) & Kartu Mini Popup Informatif
 
-1. **Sinkronisasi Dua Arah & Jalur Rute Jalan Raya**:
-   - Klik salah satu **kartu layanan mitra** (atau tombol **Lihat Jalur & Peta**) maupun **pin mitra langsung di peta**:
-     - Peta menggambar **jalur rute jalan raya** (OSRM melalui proxy `/mitra/rute`, atau garis putus-putus bila lintas perairan) dari lokasi wisata menuju mitra tersebut.
-     - Muncul bilah info rute di bawah peta dengan jarak tempuh (`km`), estimasi durasi perjalanan, tautan **Buka Navigasi Google Maps**, dan tombol **Tutup Jalur**.
+1. **Rute Jalan Raya, Pilihan Moda & Rute Alternatif**:
+   - Klik tombol **Rute** pada kartu daftar atau di dalam popup pin:
+     - Peta menggambar polyline **jalur rute jalan raya** (OSRM melalui proxy `/mitra/rute`) dari titik pusat aktif menuju mitra.
+     - Pada bilah info rute (`#info-jalur-peta`), ganti moda perjalanan (**Mobil**, **Motor**, **Jalan Kaki**), pilih **rute alternatif** jika tersedia, klik **Buka di Google Maps**, atau klik **Hapus Rute**.
+     - Jika jalur darat tidak tersedia/gagal, sistem menampilkan peringatan eksplisit beserta estimasi garis lurus.
 2. **Anatomi Kartu Mini Popup Informatif**:
-   - Tunjukkan elemen di dalam popup Leaflet:
+   - Tunjukkan elemen di dalam popup Leaflet (field kosong otomatis disembunyikan):
      1. **Foto lokasi** dengan gambar cadangan otomatis.
-     2. **Badge kategori + jarak (`km`)** + **rating bintang (`★`)**.
-     3. **Judul lokasi** dan **estimasi tarif/harga**.
-     4. **Metadata terstruktur**: alamat, jarak/estimasi waktu tempuh rute jalan, serta kontak/jadwal.
-     5. **Deskripsi singkat** (maks 2 baris) + tombol aksi **Chat WhatsApp** / **Lihat Layanan** dan **Rute Maps**.
+     2. **Badge kategori + jarak (`km`)** + **rating & jumlah ulasan**.
+     3. **Judul lokasi**, **status Buka/Tutup**, dan **jam operasional**.
+     4. **Estimasi tarif/harga**, **alamat lengkap**, **estimasi waktu tempuh**, **nomor telepon**, serta **chip daftar layanan**.
+     5. Tombol aksi **Rute**, **Telepon**, **WhatsApp**, dan **Lihat detail**.
+
+> **Catatan Log Validasi Koordinat**: Data koordinat mitra yang kosong, tidak valid, atau tertukar (`lat`/`lng`) dicatat dengan nama mitra dan penyebabnya di `frontend/writable/logs/` agar mudah diaudit.
 
 ---
 

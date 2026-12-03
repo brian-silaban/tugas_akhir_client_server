@@ -52,7 +52,7 @@ class HeaderKeamananFilter implements FilterInterface
             ->setHeader('X-Frame-Options', 'SAMEORIGIN')
             ->setHeader('X-Content-Type-Options', 'nosniff')
             ->setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
-            ->setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+            ->setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=()');
 
         return $response;
     }

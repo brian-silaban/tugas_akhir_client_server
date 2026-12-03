@@ -54,10 +54,11 @@ $warnaAksenMitra = [
 ];
 
 $konfigurasiHybrid = [
-    'url_proxy_mitra' => base_url('mitra/rekomendasi'),
-    'url_proxy_tarif' => base_url('mitra/transportasi/tarif'),
-    'url_proxy_rute'  => base_url('mitra/rute'),
-    'kota'            => $kotaAktif,
+    'url_proxy_mitra'       => base_url('mitra/rekomendasi'),
+    'url_proxy_tarif'       => base_url('mitra/transportasi/tarif'),
+    'url_proxy_rute'        => base_url('mitra/rute'),
+    'url_proxy_cari_alamat' => base_url('mitra/cari-alamat'),
+    'kota'                  => $kotaAktif,
     'batas'           => 12,
     'destinasi'       => [
         'nama'              => trim((string) ($destinasi['nama'] ?? 'Destinasi Wisata Sumatera Utara')),
@@ -100,42 +101,110 @@ $konfigurasiHybrid = [
 
     <!-- Kontainer Peta Interaktif Hybrid (Leaflet.js) -->
     <div id="peta-hybrid-mitra" class="mt-6 rounded-2xl border border-surface-variant/60 bg-surface-container-lowest p-3 sm:p-4 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2.5 mb-3">
-            <div class="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
-                <label for="pilih-radius-mitra" class="inline-flex items-center gap-1.5 font-semibold text-on-surface">
-                    <span class="material-symbols-outlined text-base text-primary" aria-hidden="true">radar</span>
-                    <span>Radius Layanan:</span>
-                </label>
-                <select
-                    id="pilih-radius-mitra"
-                    class="rounded-lg border border-outline-variant/80 bg-surface-container-lowest px-2.5 py-1.5 text-xs font-semibold text-on-surface tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                    <option value="5">Dalam 5 km</option>
-                    <option value="10">Dalam 10 km</option>
-                    <option value="25" selected>Dalam 25 km</option>
-                    <option value="50">Dalam 50 km</option>
-                    <option value="100">Dalam 100 km</option>
-                    <option value="semua">Semua Wilayah</option>
-                </select>
-                <span
-                    id="ringkasan-radius-peta"
-                    aria-live="polite"
-                    class="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant tabular-nums"
-                >
-                    Memuat layanan di sekitar lokasi...
-                </span>
-            </div>
+        <!-- Baris 1: Pencarian Alamat & Kontrol Titik Pusat Radius -->
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pb-3 border-b border-surface-variant/40">
+            <form id="form-cari-alamat-pusat" class="relative flex-1 min-w-0 max-w-md" role="search" aria-label="Cari alamat titik pusat radius">
+                <div class="flex items-center gap-1.5">
+                    <div class="relative flex-1 min-w-0">
+                        <span class="material-symbols-outlined text-base text-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+                        <input
+                            type="search"
+                            id="input-cari-alamat-pusat"
+                            placeholder="Cari alamat / lokasi di Sumut..."
+                            autocomplete="off"
+                            class="w-full rounded-lg border border-outline-variant/80 bg-surface-container-lowest pl-9 pr-3 py-1.5 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                    </div>
+                    <button
+                        type="submit"
+                        id="tombol-cari-alamat-pusat"
+                        class="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg border border-primary/50 bg-surface-container-lowest hover:bg-primary hover:text-on-primary text-xs font-semibold text-primary transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                        <span>Cari</span>
+                    </button>
+                </div>
+                <div
+                    id="hasil-cari-alamat-pusat"
+                    class="hidden absolute left-0 right-0 top-full mt-1.5 z-30 rounded-xl border border-outline-variant bg-surface-container-lowest shadow-lg overflow-hidden max-h-60 overflow-y-auto"
+                    role="listbox"
+                    aria-label="Hasil pencarian alamat"
+                ></div>
+            </form>
 
             <div class="flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    id="tombol-lokasi-saya"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-outline-variant/80 bg-surface-container-lowest hover:bg-surface-container text-xs font-medium text-on-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                    <span class="material-symbols-outlined text-sm text-primary" aria-hidden="true">my_location</span>
+                    <span>Lokasi Saya</span>
+                </button>
+                <button
+                    type="button"
+                    id="tombol-geser-pusat"
+                    aria-pressed="false"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-outline-variant/80 bg-surface-container-lowest hover:bg-surface-container text-xs font-medium text-on-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                    <span class="material-symbols-outlined text-sm text-secondary" aria-hidden="true">open_with</span>
+                    <span>Geser Pusat</span>
+                </button>
                 <button
                     type="button"
                     id="tombol-fokus-destinasi"
                     class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-outline-variant/80 bg-surface-container-lowest hover:bg-surface-container text-xs font-medium text-on-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                    <span class="material-symbols-outlined text-sm text-tertiary-container" aria-hidden="true">my_location</span>
-                    <span>Fokus Destinasi</span>
+                    <span class="material-symbols-outlined text-sm text-tertiary-container" aria-hidden="true">place</span>
+                    <span>Pusat Destinasi</span>
                 </button>
             </div>
+        </div>
+
+        <!-- Baris 2: Slider Radius Layanan Real-Time & Ringkasan Hasil -->
+        <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+                <label for="slider-radius-mitra" class="inline-flex items-center gap-1.5 text-xs font-semibold text-on-surface shrink-0">
+                    <span class="material-symbols-outlined text-base text-primary" aria-hidden="true">radar</span>
+                    <span>Radius:</span>
+                    <strong id="nilai-radius-mitra" class="text-primary tabular-nums">25 km</strong>
+                </label>
+
+                <input
+                    type="range"
+                    id="slider-radius-mitra"
+                    min="1"
+                    max="50"
+                    step="1"
+                    value="25"
+                    aria-label="Atur radius layanan mitra dalam kilometer"
+                    class="slider-radius-jejaksumut w-36 sm:w-48"
+                />
+
+                <label for="cek-semua-wilayah" class="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface-variant cursor-pointer select-none shrink-0">
+                    <input
+                        type="checkbox"
+                        id="cek-semua-wilayah"
+                        class="w-4 h-4 rounded border-outline-variant text-primary focus:ring-primary"
+                    />
+                    <span>Semua wilayah</span>
+                </label>
+
+                <span
+                    id="label-pusat-aktif"
+                    class="text-xs text-on-surface-variant truncate max-w-xs"
+                    title="Titik pusat perhitungan jarak dan radius"
+                >
+                    Pusat: <?= esc((string) ($destinasi['nama'] ?? $kotaAktif)) ?>
+                </span>
+            </div>
+
+            <span
+                id="ringkasan-radius-peta"
+                aria-live="polite"
+                class="inline-flex items-center gap-1.5 rounded-full bg-surface-container px-3 py-1 text-xs font-semibold text-on-surface tabular-nums shrink-0"
+            >
+                Memuat layanan...
+            </span>
         </div>
 
         <div
@@ -217,11 +286,73 @@ $konfigurasiHybrid = [
         </div>
     </div>
 
-    <!-- Bilah Ringkasan Daftar Terpadu & Form Cek Tarif Transportasi -->
-    <div class="mt-5">
+    <!-- Bilah Pencarian, Filter Panel, & Kontrol Pilihan Checkbox Per Item -->
+    <div class="mt-6 pt-5 border-t border-surface-variant/40">
+        <!-- Kontrol Pencarian & Filter Daftar Mitra -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center mb-3">
+            <div class="sm:col-span-6 relative">
+                <span class="material-symbols-outlined text-base text-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+                <input
+                    type="search"
+                    id="cari-mitra-panel"
+                    placeholder="Cari nama mitra, alamat, atau layanan..."
+                    aria-label="Cari mitra berdasarkan nama, alamat, atau layanan"
+                    class="w-full rounded-lg border border-outline-variant/80 bg-surface-container-lowest pl-9 pr-3 py-2 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+            </div>
+            <div class="sm:col-span-3">
+                <select
+                    id="filter-rating-mitra"
+                    aria-label="Filter rating minimal mitra"
+                    class="w-full rounded-lg border border-outline-variant/80 bg-surface-container-lowest px-3 py-2 text-xs font-medium text-on-surface tabular-nums focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+                >
+                    <option value="0">Semua Rating</option>
+                    <option value="4.0">Rating 4.0+</option>
+                    <option value="4.5">Rating 4.5+</option>
+                    <option value="4.8">Rating 4.8+</option>
+                </select>
+            </div>
+            <div class="sm:col-span-3 flex items-center sm:justify-end">
+                <label for="filter-buka-sekarang" class="inline-flex items-center gap-2 rounded-lg border border-outline-variant/80 bg-surface-container-lowest px-3 py-2 text-xs font-medium text-on-surface cursor-pointer select-none w-full sm:w-auto">
+                    <input
+                        type="checkbox"
+                        id="filter-buka-sekarang"
+                        class="w-4 h-4 rounded border-outline-variant text-secondary focus:ring-secondary"
+                    />
+                    <span>Buka sekarang</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Bilah Checkbox "Pilih semua" (Indeterminate) & Tombol "Hapus semua pilihan" -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-surface-variant/40">
+            <div class="flex flex-wrap items-center gap-3">
+                <label for="cek-pilih-semua-mitra" class="inline-flex items-center gap-2 text-xs font-semibold text-on-surface cursor-pointer select-none">
+                    <input
+                        type="checkbox"
+                        id="cek-pilih-semua-mitra"
+                        class="w-4 h-4 rounded border-outline-variant text-primary focus:ring-primary"
+                    />
+                    <span>Pilih semua</span>
+                </label>
+                <span id="info-pilihan-mitra" class="text-xs text-on-surface-variant tabular-nums">
+                    0 / 0 tampil di peta
+                </span>
+            </div>
+
+            <button
+                type="button"
+                id="tombol-hapus-semua-pilihan"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-outline-variant/80 bg-surface-container-lowest hover:bg-surface-container text-xs font-medium text-on-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+                <span class="material-symbols-outlined text-sm text-outline" aria-hidden="true">deselect</span>
+                <span>Hapus semua pilihan</span>
+            </button>
+        </div>
+
         <div
             id="info-status-daftar-mitra"
-            class="pb-3 mb-5 border-b border-surface-variant/40 flex flex-wrap items-center justify-between gap-2 text-xs text-on-surface-variant"
+            class="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs text-on-surface-variant"
             aria-live="polite"
         >
             <span>Memeriksa layanan mitra di sekitar <?= esc($kotaAktif) ?>...</span>
