@@ -50,7 +50,6 @@ $warnaAksenMitra = [
     'transportasi' => '#7c3aed',
     'kuliner'      => '#ea580c',
     'penginapan'   => '#2563eb',
-    'tur_guide'    => '#eab308',
 ];
 
 $konfigurasiHybrid = [
@@ -243,13 +242,13 @@ $konfigurasiHybrid = [
         <div
             role="group"
             aria-label="Pilih satu atau lebih kategori layanan mitra"
-            class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"
+            class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
         >
             <?php foreach ($daftarMitraMeta as $infoMitra) : ?>
                 <?php
                 $kodeMitra    = (string) $infoMitra['kode_mitra'];
                 $warnaAksen   = $warnaAksenMitra[$kodeMitra] ?? '#00545b';
-                $warnaTeksCek = $kodeMitra === 'tur_guide' ? '#1e1b19' : '#ffffff';
+                $warnaTeksCek = '#ffffff';
                 ?>
                 <label
                     for="cek-mitra-<?= esc($kodeMitra) ?>"

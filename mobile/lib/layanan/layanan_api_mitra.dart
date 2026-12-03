@@ -9,7 +9,7 @@ import '../inti/format_wisata.dart';
 import '../inti/konfigurasi_server.dart';
 import '../model/mitra_model.dart';
 
-/// Definisi kategori layanan dari 4 kelompok API mitra JejakSumut.
+/// Definisi kategori layanan dari 3 kelompok API mitra JejakSumut.
 class InfoSumberMitra {
   final String kode;
   final String namaLayanan;
@@ -21,10 +21,9 @@ const List<InfoSumberMitra> daftarSumberApiMitra = [
   InfoSumberMitra('transportasi', 'Layanan Transportasi'),
   InfoSumberMitra('kuliner', 'Kuliner & Rumah Makan'),
   InfoSumberMitra('penginapan', 'Penginapan & Hotel'),
-  InfoSumberMitra('tur_guide', 'Penyedia Tur Guide'),
 ];
 
-/// Layanan HTTP untuk mengambil data 4 API mitra secara paralel, menghitung rute OSRM,
+/// Layanan HTTP untuk mengambil data 3 API mitra secara paralel, menghitung rute OSRM,
 /// mencari alamat (Nominatim), dan mengecek tarif transportasi via proxy Frontend.
 class LayananApiMitra {
   final KonfigurasiServer konfigurasi;

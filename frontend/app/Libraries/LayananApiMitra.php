@@ -6,14 +6,13 @@ use Config\Services;
 use Throwable;
 
 /**
- * HTTP Client + Resilient Adapter untuk mengonsumsi REST API dari 4 kelompok mitra
- * di kelas (Transportasi, Kuliner/Rumah Makan, Penginapan, dan Penyedia Tur Guide).
+ * HTTP Client + Resilient Adapter untuk mengonsumsi REST API dari 3 kelompok mitra
+ * di kelas (Transportasi, Kuliner/Rumah Makan, dan Penginapan).
  *
  * Mitra Transportasi, Kuliner, dan Penginapan sudah murni menggunakan REST API resmi
- * mitra tanpa data dummy. Data simulasi cadangan hanya dipertahankan untuk mitra yang
- * dokumentasi/API-nya belum tersedia (Penyedia Tur Guide).
+ * mitra tanpa data dummy.
  *
- * Anggota 2 (Brian) — Integrasi REST API 4 Kelompok Mitra
+ * Anggota 2 (Brian) — Integrasi REST API Kelompok Mitra
  */
 class LayananApiMitra
 {
@@ -56,14 +55,6 @@ class LayananApiMitra
                 'ikon'              => 'hotel',
                 'satuan_harga'      => '/ malam',
                 'deskripsi_singkat' => 'Pilihan hotel, homestay, dan penginapan nyaman di Sumatera Utara.',
-            ],
-            'tur_guide' => [
-                'nama_layanan'      => 'Penyedia Tur Guide',
-                'env_key'           => 'PARTNER_TUR_GUIDE_API_URL',
-                'env_api_key'       => 'PARTNER_TUR_GUIDE_API_KEY',
-                'ikon'              => 'hiking',
-                'satuan_harga'      => '/ paket',
-                'deskripsi_singkat' => 'Pemandu wisata lokal bersertifikat & paket jelajah rute Sumut.',
             ],
         ];
 
@@ -1418,7 +1409,6 @@ class LayananApiMitra
             'transportasi' => 'Transportasi',
             'kuliner'      => 'Kuliner',
             'penginapan'   => 'Penginapan',
-            'tur_guide'    => 'Tour Guide',
         ];
 
         $jamRaw = $item['jam_operasional'] ?? ($item['jam_buka'] ?? null);
@@ -2710,13 +2700,12 @@ class LayananApiMitra
     private function ambilFotoBawaanMitra(string $kodeMitra): string
     {
         $petaFoto = [
-            'tur_guide'    => 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=80',
             'kuliner'      => 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=900&q=80',
             'penginapan'   => 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
             'transportasi' => 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=900&q=80',
         ];
 
-        return $petaFoto[$kodeMitra] ?? $petaFoto['tur_guide'];
+        return $petaFoto[$kodeMitra] ?? $petaFoto['kuliner'];
     }
 
     // =========================================================================
@@ -2880,302 +2869,12 @@ class LayananApiMitra
     }
 
     /**
-     * Kumpulan katalog simulasi untuk mitra yang belum terhubung Live API (tur_guide)
-     * pada 6 klaster wilayah Sumatera Utara. Mitra transportasi, kuliner, dan penginapan
-     * sudah murni menggunakan data Live REST API resmi masing-masing kelompok.
+     * Kumpulan katalog simulasi cadangan apabila diperlukan.
      *
      * @return array<string, array<string, list<array<string, mixed>>>>
      */
     private function daftarDataSimulasiPerKlaster(): array
     {
-        return [
-            // 1. Klaster Kawasan Kaldera Danau Toba & Dataran Tinggi Barat
-            'toba_samosir' => [
-                'tur_guide' => [
-                    [
-                        'nama'          => 'Pemandu Kaldera Samosir & Bukit Holbung',
-                        'sub_label'     => 'Tur Alam & Budaya Batak',
-                        'kota'          => 'Samosir',
-                        'alamat'        => 'Jl. Lingkar Tuk-tuk Siadong, Simanindo, Samosir',
-                        'latitude'      => 2.6710,
-                        'longitude'     => 98.8590,
-                        'harga'         => 275000,
-                        'rating'        => 4.9,
-                        'jumlah_ulasan' => 148,
-                        'kontak'        => '0812-6500-4120',
-                        'deskripsi'     => 'Pendampingan rute Bukit Holbung, Batu Kursi Siallagan, hingga Desa Adat Tomok (durasi 6 jam).',
-                        'foto'          => 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Jelajah Warisan Pusuk Buhit & Air Terjun Efrata',
-                        'sub_label'     => 'Trekking Geopark',
-                        'kota'          => 'Samosir',
-                        'alamat'        => 'Kec. Pangururan, Kabupaten Samosir',
-                        'latitude'      => 2.6088,
-                        'longitude'     => 98.6987,
-                        'harga'         => 320000,
-                        'rating'        => 4.8,
-                        'jumlah_ulasan' => 94,
-                        'kontak'        => '0813-7712-9034',
-                        'deskripsi'     => 'Dipandu anggota HPI Sumatera Utara dengan pengenalan sejarah geologi kaldera Toba.',
-                        'foto'          => 'https://images.unsplash.com/photo-1501555088652-021faa106b9b?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Tur Budaya Lumban Binanga & Museum TB Silalahi',
-                        'sub_label'     => 'Tur Edukasi Sejarah',
-                        'kota'          => 'Toba',
-                        'alamat'        => 'Jl. Pagar Batu No. 88, Balige, Toba',
-                        'latitude'      => 2.3338,
-                        'longitude'     => 99.0642,
-                        'harga'         => 225000,
-                        'rating'        => 4.8,
-                        'jumlah_ulasan' => 76,
-                        'kontak'        => '0852-6109-3318',
-                        'deskripsi'     => 'Paket setengah hari mengunjungi tenun Ulos tradisional dan museum sejarah Batak di Balige.',
-                        'foto'          => 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=900&q=80',
-                    ],
-                ],
-            ],
-
-            // 2. Klaster Dataran Tinggi Karo (Berastagi, Kabanjahe, Sipiso-piso)
-            'karo' => [
-                'tur_guide' => [
-                    [
-                        'nama'          => 'Ranger Pendakian Sunrise Gunung Sibayak',
-                        'sub_label'     => 'Pemandu Gunung Berapi',
-                        'kota'          => 'Karo',
-                        'alamat'        => 'Pos Pendakian Raja Berneh, Semangat Gunung, Karo',
-                        'latitude'      => 3.2089,
-                        'longitude'     => 98.5044,
-                        'harga'         => 250000,
-                        'rating'        => 4.9,
-                        'jumlah_ulasan' => 214,
-                        'kontak'        => '0813-6211-4470',
-                        'deskripsi'     => 'Pendakian fajar aman melewati kawah belerang hingga puncak Sibayak plus kunjungan pemandian air panas.',
-                        'foto'          => 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Tur Budaya Desa Adat Dokan & Tongging',
-                        'sub_label'     => 'Eksplorasi Budaya Karo',
-                        'kota'          => 'Karo',
-                        'alamat'        => 'Kec. Merek, Kabupaten Karo',
-                        'latitude'      => 2.9154,
-                        'longitude'     => 98.5194,
-                        'harga'         => 230000,
-                        'rating'        => 4.8,
-                        'jumlah_ulasan' => 88,
-                        'kontak'        => '0812-6994-1122',
-                        'deskripsi'     => 'Mengunjungi rumah adat Siwaluh Jabu berusia ratusan tahun dan Air Terjun Sipiso-piso.',
-                        'foto'          => 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Agrowisata Kebun Jeruk & Stroberi Gundaling',
-                        'sub_label'     => 'Wisata Edukasi Keluarga',
-                        'kota'          => 'Karo',
-                        'alamat'        => 'Bukit Gundaling, Berastagi, Karo',
-                        'latitude'      => 3.1931,
-                        'longitude'     => 98.5037,
-                        'harga'         => 150000,
-                        'rating'        => 4.7,
-                        'jumlah_ulasan' => 119,
-                        'kontak'        => '0852-7533-8012',
-                        'deskripsi'     => 'Paket petik buah langsung bersama petani dataran tinggi Karo dan tur Taman Alam Lumbini.',
-                        'foto'          => 'https://images.unsplash.com/photo-1501555088652-021faa106b9b?auto=format&fit=crop&w=900&q=80',
-                    ],
-                ],
-            ],
-
-            // 3. Klaster Ekowisata Langkat (Bukit Lawang, Tangkahan, Taman Nasional Gunung Leuser)
-            'langkat' => [
-                'tur_guide' => [
-                    [
-                        'nama'          => 'Leuser Wildlife Tracker (Orangutan Trekking)',
-                        'sub_label'     => 'Pemandu Taman Nasional',
-                        'kota'          => 'Langkat',
-                        'alamat'        => 'Pos Informasi Wisata Bukit Lawang, Bahorok, Langkat',
-                        'latitude'      => 3.5547,
-                        'longitude'     => 98.1449,
-                        'harga'         => 450000,
-                        'rating'        => 4.9,
-                        'jumlah_ulasan' => 278,
-                        'kontak'        => '0812-6033-5590',
-                        'deskripsi'     => 'Trekking resmi 5 jam menjelajahi hutan hujan Gunung Leuser bersama pemandu berlisensi HPI.',
-                        'foto'          => 'https://images.unsplash.com/photo-1501555088652-021faa106b9b?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Tangkahan Eco-Adventure & River Tubing Guide',
-                        'sub_label'     => 'Ekowisata Sungai Buluh',
-                        'kota'          => 'Langkat',
-                        'alamat'        => 'Desa Namo Sialang, Batang Serangan, Langkat',
-                        'latitude'      => 3.6844,
-                        'longitude'     => 98.0755,
-                        'harga'         => 300000,
-                        'rating'        => 4.9,
-                        'jumlah_ulasan' => 162,
-                        'kontak'        => '0813-7044-8210',
-                        'deskripsi'     => 'Pendampingan susur sungai Buluh dengan ban karet dan tur edukasi konservasi satwa Tangkahan.',
-                        'foto'          => 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Eksplorasi Gua Kampret & Kebun Karet Bahorok',
-                        'sub_label'     => 'Tur Alam Setengah Hari',
-                        'kota'          => 'Langkat',
-                        'alamat'        => 'Desa Perkebunan Bukit Lawang, Langkat',
-                        'latitude'      => 3.5495,
-                        'longitude'     => 98.1510,
-                        'harga'         => 185000,
-                        'rating'        => 4.7,
-                        'jumlah_ulasan' => 79,
-                        'kontak'        => '0852-7761-3302',
-                        'deskripsi'     => 'Kunjungan sore melihat ekosistem kelelawar di Gua Kampret dan pemandangan lembah Bahorok.',
-                        'foto'          => 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=900&q=80',
-                    ],
-                ],
-            ],
-
-            // 4. Klaster Kepulauan Nias (Nias Selatan, Gunungsitoli, Sorake, Bawomataluo)
-            'nias' => [
-                'tur_guide' => [
-                    [
-                        'nama'          => 'Pemandu Adat Desa Bawomataluo & Lompat Batu',
-                        'sub_label'     => 'Tur Budaya Megalitik',
-                        'kota'          => 'Nias Selatan',
-                        'alamat'        => 'Desa Bawomataluo, Kec. Fanayama, Nias Selatan',
-                        'latitude'      => 0.6164,
-                        'longitude'     => 97.7720,
-                        'harga'         => 280000,
-                        'rating'        => 4.9,
-                        'jumlah_ulasan' => 136,
-                        'kontak'        => '0812-6588-9021',
-                        'deskripsi'     => 'Tur sejarah Omo Sebua (rumah adat raja Nias) dan penjelasan tradisi Fahombo batu setinggi 2 meter.',
-                        'foto'          => 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Sorake Surf & Island Hopping Pulau Asu Guide',
-                        'sub_label'     => 'Wisata Bahari & Surfing',
-                        'kota'          => 'Nias Selatan',
-                        'alamat'        => 'Pantai Sorake, Teluk Dalam, Nias Selatan',
-                        'latitude'      => 0.5784,
-                        'longitude'     => 97.7376,
-                        'harga'         => 380000,
-                        'rating'        => 4.9,
-                        'jumlah_ulasan' => 112,
-                        'kontak'        => '0813-7611-4430',
-                        'deskripsi'     => 'Pemandu ombak Pantai Sorake untuk peselancar pemula hingga mahir serta tur perahu Pulau Telo.',
-                        'foto'          => 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Eksplorasi Situs Megalitik Tetegewo & Museum Pusaka Nias',
-                        'sub_label'     => 'Tur Sejarah Nias',
-                        'kota'          => 'Gunungsitoli',
-                        'alamat'        => 'Jl. Yos Sudarso No. 134, Kota Gunungsitoli',
-                        'latitude'      => 1.2833,
-                        'longitude'     => 97.6167,
-                        'harga'         => 210000,
-                        'rating'        => 4.8,
-                        'jumlah_ulasan' => 74,
-                        'kontak'        => '0852-6044-2281',
-                        'deskripsi'     => 'Menelusuri koleksi batu megalitik Ono Niha dan kawasan pesisir Pantai Tureloto yang jernih.',
-                        'foto'          => 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=80',
-                    ],
-                ],
-            ],
-
-            // 5. Klaster Pantai Barat & Selatan Sumut (Tapteng, Sibolga, Madina, Asahan, Labuhanbatu)
-            'pesisir_selatan' => [
-                'tur_guide' => [
-                    [
-                        'nama'          => 'Pemandu Island Hopping Pulau Mursala & Putri',
-                        'sub_label'     => 'Tur Pulau & Snorkeling',
-                        'kota'          => 'Tapanuli Tengah',
-                        'alamat'        => 'Dermaga Wisata Pantai Pandan, Tapanuli Tengah',
-                        'latitude'      => 1.6887,
-                        'longitude'     => 98.8217,
-                        'harga'         => 350000,
-                        'rating'        => 4.9,
-                        'jumlah_ulasan' => 182,
-                        'kontak'        => '0812-6531-9044',
-                        'deskripsi'     => 'Menjelajahi Air Terjun Pulau Mursala yang langsung jatuh ke laut Samudera Hindia dan spot terumbu karang.',
-                        'foto'          => 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Pemandu Trekking Lembah Ponot & Hutan Asahan',
-                        'sub_label'     => 'Tur Air Terjun & Ngarai',
-                        'kota'          => 'Asahan',
-                        'alamat'        => 'Desa Tangga, Aek Songsongan, Asahan',
-                        'latitude'      => 2.5731,
-                        'longitude'     => 99.3917,
-                        'harga'         => 210000,
-                        'rating'        => 4.8,
-                        'jumlah_ulasan' => 119,
-                        'kontak'        => '0813-6640-7712',
-                        'deskripsi'     => 'Pendampingan aman menuju titik pandang Air Terjun Ponot dan jelajah lubuk sungai Asahan.',
-                        'foto'          => 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Ekspedisi Sejarah Islam Barus & Makam Papan Tinggi',
-                        'sub_label'     => 'Wisata Sejarah & Religi',
-                        'kota'          => 'Tapanuli Tengah',
-                        'alamat'        => 'Kec. Barus, Kabupaten Tapanuli Tengah',
-                        'latitude'      => 2.0114,
-                        'longitude'     => 98.4041,
-                        'harga'         => 180000,
-                        'rating'        => 4.8,
-                        'jumlah_ulasan' => 91,
-                        'kontak'        => '0852-6077-1923',
-                        'deskripsi'     => 'Napak tilas pelabuhan rempah kuno Barus dan kompleks makam bersejarah abad ke-7.',
-                        'foto'          => 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=900&q=80',
-                    ],
-                ],
-            ],
-
-            // 6. Klaster Medan, Deli Serdang, Binjai, Serdang Bedagai & Wilayah Timur (Default)
-            'medan_sekitar' => [
-                'tur_guide' => [
-                    [
-                        'nama'          => 'Medan Heritage Walking Tour (Kesawan & Istana Maimun)',
-                        'sub_label'     => 'Tur Sejarah Kota Tua',
-                        'kota'          => 'Medan',
-                        'alamat'        => 'Titik Kumpul Kantor Pos Lama / Titik Nol Kota Medan',
-                        'latitude'      => 3.5914,
-                        'longitude'     => 98.6775,
-                        'harga'         => 165000,
-                        'rating'        => 4.9,
-                        'jumlah_ulasan' => 318,
-                        'kontak'        => '0812-6011-7788',
-                        'deskripsi'     => 'Berjalan kaki 3 jam menelusuri arsitektur kolonial Kesawan, Tjong A Fie Mansion, hingga Istana Maimun.',
-                        'foto'          => 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Pemandu Wisata Alam Sibolangit & Air Terjun Dua Warna',
-                        'sub_label'     => 'Trekking Deli Serdang',
-                        'kota'          => 'Deli Serdang',
-                        'alamat'        => 'Bumi Perkemahan Sibolangit, Deli Serdang',
-                        'latitude'      => 3.2974,
-                        'longitude'     => 98.5677,
-                        'harga'         => 200000,
-                        'rating'        => 4.8,
-                        'jumlah_ulasan' => 195,
-                        'kontak'        => '0813-7022-5190',
-                        'deskripsi'     => 'Jalur hutan lindung Sibolangit menuju telaga air terjun biru dan bening bersama ranger resmi.',
-                        'foto'          => 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=80',
-                    ],
-                    [
-                        'nama'          => 'Tur Edukasi Mangrove & Pantai Cermin Serdang Bedagai',
-                        'sub_label'     => 'Ekowisata Pesisir',
-                        'kota'          => 'Serdang Bedagai',
-                        'alamat'        => 'Kawasan Kampung Nipah, Sei Nagalawan, Serdang Bedagai',
-                        'latitude'      => 3.6352,
-                        'longitude'     => 98.9896,
-                        'harga'         => 140000,
-                        'rating'        => 4.7,
-                        'jumlah_ulasan' => 89,
-                        'kontak'        => '0852-6180-4402',
-                        'deskripsi'     => 'Susur jembatan kayu hutan bakau, pengamatan burung pesisir, dan penanaman bibit mangrove.',
-                        'foto'          => 'https://images.unsplash.com/photo-1501555088652-021faa106b9b?auto=format&fit=crop&w=900&q=80',
-                    ],
-                ],
-            ],
-        ];
+        return [];
     }
 }

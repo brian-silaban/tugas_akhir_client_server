@@ -40,12 +40,6 @@
             warnaTeks: '#ffffff',
             fotoCadangan: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=640&q=80',
         },
-        tur_guide: {
-            label: 'Tour Guide',
-            warna: '#eab308',
-            warnaTeks: '#1e1b19',
-            fotoCadangan: 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=640&q=80',
-        },
     };
 
     const ikonPerMitra = {
@@ -53,7 +47,6 @@
         transportasi: 'directions_bus',
         kuliner: 'restaurant',
         penginapan: 'hotel',
-        tur_guide: 'hiking',
     };
 
     const daftarModaRute = [
@@ -75,9 +68,6 @@
         }
         if (teks === 'transportasi' || teks.indexOf('transport') !== -1 || teks.indexOf('bus') !== -1 || teks.indexOf('travel') !== -1) {
             return 'transportasi';
-        }
-        if (teks === 'tur_guide' || teks.indexOf('guide') !== -1 || teks.indexOf('pemandu') !== -1) {
-            return 'tur_guide';
         }
         return 'kuliner';
     }
@@ -974,7 +964,6 @@
                 { label: 'Kuliner', warna: konfigurasiKategoriPin.kuliner.warna },
                 { label: 'Penginapan', warna: konfigurasiKategoriPin.penginapan.warna },
                 { label: 'Transportasi', warna: konfigurasiKategoriPin.transportasi.warna },
-                { label: 'Tour Guide', warna: konfigurasiKategoriPin.tur_guide.warna },
             ];
 
             daftarBarisLegenda.forEach(function (entri) {
