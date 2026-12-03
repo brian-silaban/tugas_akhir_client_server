@@ -14,11 +14,13 @@ $ambilVersiAset = static function (string $jalurRelatif): string {
     return (string) time();
 };
 
-$versiCssLeaflet = $ambilVersiAset('css/leaflet.css');
-$versiJsLeaflet  = $ambilVersiAset('js/leaflet.js');
-$versiJsHybrid   = $ambilVersiAset('js/peta-mitra-hybrid.js');
+$versiCssLeaflet   = $ambilVersiAset('css/leaflet.css');
+$versiCssPetaMitra = $ambilVersiAset('css/peta-mitra.css');
+$versiJsLeaflet    = $ambilVersiAset('js/leaflet.js');
+$versiJsHybrid     = $ambilVersiAset('js/peta-mitra-hybrid.js');
 ?>
 <link rel="stylesheet" href="<?= base_url('css/leaflet.css?v=' . $versiCssLeaflet) ?>" />
+<link rel="stylesheet" href="<?= base_url('css/peta-mitra.css?v=' . $versiCssPetaMitra) ?>" />
 <script src="<?= base_url('js/leaflet.js?v=' . $versiJsLeaflet) ?>" defer></script>
 <script src="<?= base_url('js/peta-mitra-hybrid.js?v=' . $versiJsHybrid) ?>" defer></script>
 <?= $this->endSection() ?>
@@ -65,17 +67,19 @@ $versiJsHybrid   = $ambilVersiAset('js/peta-mitra-hybrid.js');
         </nav>
 
         <noscript>
-            <?php if (session()->getFlashdata('success')) : ?>
+            <?php $flashSukses = session()->getFlashdata('success') ?? session()->getFlashdata('pesan_sukses'); ?>
+            <?php if ($flashSukses) : ?>
                 <div class="mb-6 rounded-xl border border-secondary/40 bg-secondary-container/30 px-4 py-3 text-sm text-on-secondary-fixed-variant flex items-center gap-3" role="status">
                     <span class="material-symbols-outlined text-secondary">check_circle</span>
-                    <span><?= esc(session()->getFlashdata('success')) ?></span>
+                    <span><?= esc($flashSukses) ?></span>
                 </div>
             <?php endif; ?>
 
-            <?php if (session()->getFlashdata('error')) : ?>
+            <?php $flashError = session()->getFlashdata('error') ?? session()->getFlashdata('pesan_error'); ?>
+            <?php if ($flashError) : ?>
                 <div class="mb-6 rounded-xl border border-error/30 bg-error-container/30 px-4 py-3 text-sm text-on-error-container flex items-center gap-3" role="alert">
                     <span class="material-symbols-outlined text-error">error</span>
-                    <span><?= esc(session()->getFlashdata('error')) ?></span>
+                    <span><?= esc($flashError) ?></span>
                 </div>
             <?php endif; ?>
         </noscript>

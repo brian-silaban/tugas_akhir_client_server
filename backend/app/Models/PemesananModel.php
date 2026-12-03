@@ -322,16 +322,20 @@ class PemesananModel extends Model
      */
     public function hitungEpassAktifHariIni(int $idPengguna): int
     {
-        $tanggalHariIni = date('Y-m-d');
-        $awalHariIni    = $tanggalHariIni . ' 00:00:00';
-        $awalBesok      = date('Y-m-d 00:00:00', strtotime($tanggalHariIni . ' +1 day'));
+        $zonaWib         = new DateTimeZone('Asia/Jakarta');
+        $zonaSistem      = new DateTimeZone(date_default_timezone_get());
+        $awalHariWib     = new DateTimeImmutable('today', $zonaWib);
+        $awalBesokWib    = $awalHariWib->modify('+1 day');
+        $tanggalHariWib  = $awalHariWib->format('Y-m-d');
+        $awalHariSistem  = $awalHariWib->setTimezone($zonaSistem)->format('Y-m-d H:i:s');
+        $awalBesokSistem = $awalBesokWib->setTimezone($zonaSistem)->format('Y-m-d H:i:s');
 
         return (int) $this->db->table('pemesanan')
             ->where('id_pengguna', $idPengguna)
             ->where('status !=', 'dibatalkan')
-            ->where('tanggal_kunjungan >=', $tanggalHariIni)
-            ->where('dibuat_pada >=', $awalHariIni)
-            ->where('dibuat_pada <', $awalBesok)
+            ->where('tanggal_kunjungan >=', $tanggalHariWib)
+            ->where('dibuat_pada >=', $awalHariSistem)
+            ->where('dibuat_pada <', $awalBesokSistem)
             ->countAllResults();
     }
 

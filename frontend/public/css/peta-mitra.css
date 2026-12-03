@@ -1,0 +1,284 @@
+/**
+ * Styling Kartu Mini Popup & Legenda Peta Interaktif Leaflet.js (JejakSumut)
+ * Anggota 5 — UI/UX Peta & QA
+ */
+
+/* =========================================================================
+   1. Penyesuaian Wadah Popup Bawaan Leaflet
+   ========================================================================= */
+.leaflet-popup-content-wrapper {
+    padding: 0;
+    border-radius: 16px;
+    overflow: hidden;
+    width: 260px;
+    max-width: calc(100vw - 48px);
+    background-color: #ffffff;
+    border: 1px solid rgba(190, 200, 202, 0.7);
+    box-shadow: 0 14px 30px rgba(30, 27, 25, 0.16), 0 3px 10px rgba(30, 27, 25, 0.08);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+.leaflet-popup-content {
+    margin: 0 !important;
+    width: 100% !important;
+    min-width: 240px;
+    max-width: 270px;
+    line-height: 1.4;
+}
+
+.leaflet-popup-tip {
+    background-color: #ffffff;
+    box-shadow: 0 4px 10px rgba(30, 27, 25, 0.12);
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+    top: 8px;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+    line-height: 23px;
+    padding: 0;
+    border-radius: 9999px;
+    background-color: rgba(255, 255, 255, 0.92);
+    color: #1e1b19;
+    font-size: 16px;
+    font-weight: 700;
+    text-align: center;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+    transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+    z-index: 10;
+}
+
+.leaflet-container a.leaflet-popup-close-button:hover {
+    background-color: #ffffff;
+    color: #b53801;
+    transform: scale(1.06);
+}
+
+/* =========================================================================
+   2. Template Kartu Mini di Dalam Popup Mitra & Destinasi
+   ========================================================================= */
+.popup-mitra-kartu {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    background-color: #ffffff;
+    color: #1e1b19;
+}
+
+.popup-mitra-wadah-foto {
+    position: relative;
+    width: 100%;
+    height: 110px;
+    background-color: #f4ece8;
+    overflow: hidden;
+}
+
+.popup-mitra-foto {
+    width: 100%;
+    height: 110px;
+    object-fit: cover;
+    display: block;
+}
+
+.popup-mitra-isi {
+    padding: 12px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.popup-mitra-badge {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    padding: 3px 9px;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+}
+
+.popup-mitra-judul {
+    margin: 2px 0 0;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #1e1b19;
+    word-break: break-word;
+}
+
+.popup-mitra-deskripsi {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #3f494a;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.popup-mitra-tombol-wa {
+    margin-top: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background-color: #16a34a;
+    color: #ffffff !important;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none !important;
+    border: none;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.popup-mitra-tombol-wa:hover {
+    background-color: #15803d;
+}
+
+.popup-mitra-tombol-wa:active {
+    transform: scale(0.98);
+}
+
+.popup-mitra-tombol-wa:focus-visible {
+    outline: 2px solid #15803d;
+    outline-offset: 2px;
+}
+
+.popup-mitra-tombol-sekunder {
+    margin-top: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background-color: #f4ece8;
+    color: #00545b !important;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none !important;
+    border: 1px solid rgba(0, 84, 91, 0.25);
+    box-sizing: border-box;
+    transition: background-color 0.2s ease;
+}
+
+.popup-mitra-tombol-sekunder:hover {
+    background-color: #e9e1dd;
+}
+
+.popup-mitra-tombol-nonaktif {
+    margin-top: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background-color: #f4ece8;
+    color: #6f797a;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid rgba(190, 200, 202, 0.65);
+    box-sizing: border-box;
+    cursor: not-allowed;
+}
+
+.popup-destinasi-utama {
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    background-color: #ffffff;
+}
+
+.popup-destinasi-koordinat {
+    margin: 0;
+    font-size: 11px;
+    color: #3f494a;
+    font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+   3. Kotak Legenda Keterangan Warna Pin Peta
+   ========================================================================= */
+.jejaksumut-legenda-peta {
+    background: rgba(255, 248, 245, 0.95);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(190, 200, 202, 0.85);
+    border-radius: 12px;
+    padding: 8px 11px;
+    box-shadow: 0 4px 14px rgba(30, 27, 25, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 124px;
+    margin-bottom: 10px;
+    margin-left: 10px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+.jejaksumut-legenda-judul {
+    margin: 0 0 2px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #3f494a;
+}
+
+.jejaksumut-legenda-daftar {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.jejaksumut-legenda-baris {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    line-height: 1.25;
+    color: #1e1b19;
+    font-weight: 600;
+}
+
+.jejaksumut-legenda-titik {
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
+    border: 1.5px solid #ffffff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14);
+    flex-shrink: 0;
+}
+
+@media (max-width: 639px) {
+    .leaflet-popup-content-wrapper {
+        width: 244px;
+    }
+
+    .jejaksumut-legenda-peta {
+        padding: 6px 9px;
+        gap: 4px;
+        min-width: 108px;
+        margin-bottom: 6px;
+        margin-left: 6px;
+    }
+
+    .jejaksumut-legenda-baris {
+        font-size: 10px;
+        gap: 6px;
+    }
+}
