@@ -638,28 +638,6 @@ class LayananApiMitra {
         ? jsonBody['data'] as Map<String, dynamic>
         : <String, dynamic>{};
 
-    final infoRute = data['rute'] is Map<String, dynamic>
-        ? data['rute'] as Map<String, dynamic>
-        : <String, dynamic>{};
-
-    final namaRute = bersihkanTeks(
-      infoRute['nama_rute'] ??
-          '${bersihkanTeks(infoRute['asal'])} → ${bersihkanTeks(infoRute['tujuan'])}',
-    );
-    final jarak = bersihkanTeks(infoRute['jarak'] ?? infoRute['jarak_km']);
-
-    final pilihanMentah = data['pilihan_transportasi'];
-    final daftarPilihan = pilihanMentah is List
-        ? pilihanMentah
-            .whereType<Map<String, dynamic>>()
-            .map(OpsiTarifTransportasiModel.dariJson)
-            .toList()
-        : <OpsiTarifTransportasiModel>[];
-
-    return HasilCekTarifModel(
-      namaRute: namaRute,
-      jarak: jarak,
-      daftarPilihan: daftarPilihan,
-    );
+    return HasilCekTarifModel.dariJson(data);
   }
 }

@@ -1674,7 +1674,7 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
             _muatSimpulTransportasiJikaPerlu();
           }
         },
-        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
         children: [
           if (_sedangMemuatSimpul)
             const Padding(
@@ -1721,10 +1721,11 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
               onChanged: (nilai) {
                 setState(() {
                   _idSimpulAsal = nilai;
+                  _errorTarif = null;
                 });
               },
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             DropdownButtonFormField<int>(
               initialValue: _idSimpulTujuan,
               isExpanded: true,
@@ -1743,10 +1744,11 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
               onChanged: (nilai) {
                 setState(() {
                   _idSimpulTujuan = nilai;
+                  _errorTarif = null;
                 });
               },
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
@@ -1799,29 +1801,62 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
             ],
             if (_hasilTarif != null) ...[
               const SizedBox(height: 12),
-              Text(
-                _hasilTarif!.namaRute.isNotEmpty
-                    ? _hasilTarif!.namaRute
-                    : 'Hasil Estimasi Tarif',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: WarnaJejakSumut.primerTeal,
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _hasilTarif!.namaRute.isNotEmpty
+                          ? _hasilTarif!.namaRute
+                          : 'Hasil Estimasi Tarif',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                        color: WarnaJejakSumut.primerTeal,
+                      ),
+                    ),
+                    if (_hasilTarif!.jarak.isNotEmpty ||
+                        _hasilTarif!.daftarPilihan.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (_hasilTarif!.jarak.isNotEmpty)
+                            'Jarak ${_hasilTarif!.jarak}',
+                          '${_hasilTarif!.daftarPilihan.length} jadwal tersedia',
+                        ].join(' · '),
+                        style: gayaAngkaTabular(
+                          ukuran: 12,
+                          tebal: FontWeight.w500,
+                          warna: WarnaJejakSumut.teksMetadata,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(height: 8),
               if (_hasilTarif!.daftarPilihan.isEmpty)
                 const Text('Tidak ada jadwal transportasi untuk rute tersebut.')
               else
-                ..._hasilTarif!.daftarPilihan.map(
-                  (pilihan) => Container(
+                ..._hasilTarif!.daftarPilihan.map((pilihan) {
+                  final rincianJadwal = <String>[
+                    if (pilihan.moda.isNotEmpty) pilihan.moda,
+                    if (pilihan.jamBerangkat.isNotEmpty)
+                      'Berlaku ${pilihan.jamBerangkat}',
+                    if (pilihan.durasi.isNotEmpty) pilihan.durasi,
+                  ].join(' · ');
+
+                  return Container(
                     margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: WarnaJejakSumut.latarUtama,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: WarnaJejakSumut.batasHalus),
                     ),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Expanded(
                           child: Column(
@@ -1831,33 +1866,37 @@ class _PetaMitraHybridState extends State<PetaMitraHybrid> {
                                 pilihan.namaLayanan,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
-                                  fontSize: 13,
+                                  fontSize: 13.5,
                                 ),
                               ),
-                              if (pilihan.moda.isNotEmpty ||
-                                  pilihan.jamBerangkat.isNotEmpty)
+                              if (rincianJadwal.isNotEmpty) ...[
+                                const SizedBox(height: 3),
                                 Text(
-                                  '${pilihan.moda} · ${pilihan.jamBerangkat} ${pilihan.durasi}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: WarnaJejakSumut.teksMetadata,
+                                  rincianJadwal,
+                                  style: gayaAngkaTabular(
+                                    ukuran: 12,
+                                    tebal: FontWeight.w500,
+                                    warna: WarnaJejakSumut.teksMetadata,
                                   ),
                                 ),
+                              ],
                             ],
                           ),
                         ),
-                        if (pilihan.tarif.isNotEmpty)
+                        if (pilihan.tarif.isNotEmpty) ...[
+                          const SizedBox(width: 10),
                           Text(
                             pilihan.tarif,
                             style: gayaAngkaTabular(
-                              ukuran: 13.5,
+                              ukuran: 14,
                               warna: WarnaJejakSumut.aksenTerakota,
                             ),
                           ),
+                        ],
                       ],
                     ),
-                  ),
-                ),
+                  );
+                }),
             ],
           ],
         ],

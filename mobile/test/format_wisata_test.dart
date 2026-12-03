@@ -115,5 +115,53 @@ void main() {
       expect(reservasi.statusTerhitung.label, 'Aktif');
       expect(reservasi.jumlahPengunjung, 3);
     });
+
+    test('HasilCekTarifModel memetakan rute objek lokasi dan opsi penyedia API mitra', () {
+      final hasil = HasilCekTarifModel.dariJson({
+        'rute': {
+          'asal': {
+            'id': 64,
+            'nama_lokasi': 'Asahan - Stasiun Hengelo (HL)',
+            'latitude': 2.8639,
+            'longitude': 99.6053,
+          },
+          'tujuan': {
+            'id': 62,
+            'nama_lokasi': 'Asahan - Stasiun Kisaran (KIS)',
+            'latitude': 2.9839,
+            'longitude': 99.6225,
+          },
+          'jarak_km': 13.48,
+          'jam_berangkat': '08:30',
+        },
+        'total_jadwal_tersedia': 1,
+        'pilihan_transportasi': [
+          {
+            'id_jadwal': 44,
+            'penyedia': 'PT Kereta Api Indonesia (Persero)',
+            'jenis_transport': 'Kereta Api',
+            'jam_berlaku': '07:30 - 22:00',
+            'tarif_per_km': 750,
+            'estimasi_tarif': 10100,
+            'estimasi_tarif_format': 'Rp 10.100',
+          },
+        ],
+      });
+
+      expect(
+        hasil.namaRute,
+        'Asahan - Stasiun Hengelo (HL) → Asahan - Stasiun Kisaran (KIS)',
+      );
+      expect(hasil.namaRute.contains('{id:'), isFalse);
+      expect(hasil.jarak, '13.48 km');
+      expect(hasil.daftarPilihan.length, 1);
+      expect(
+        hasil.daftarPilihan.first.namaLayanan,
+        'PT Kereta Api Indonesia (Persero)',
+      );
+      expect(hasil.daftarPilihan.first.moda, 'Kereta Api');
+      expect(hasil.daftarPilihan.first.jamBerangkat, '07:30 - 22:00');
+      expect(hasil.daftarPilihan.first.tarif, 'Rp 10.100');
+    });
   });
 }

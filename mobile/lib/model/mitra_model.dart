@@ -269,20 +269,41 @@ class OpsiTarifTransportasiModel {
   });
 
   factory OpsiTarifTransportasiModel.dariJson(Map<String, dynamic> json) {
-    final tarifMentah = json['tarif_terformat'] ?? json['tarif'] ?? json['harga'];
+    final tarifMentah = json['estimasi_tarif_format'] ??
+        json['tarif_terformat'] ??
+        json['estimasi_tarif'] ??
+        json['tarif'] ??
+        json['harga'];
     String tarifTeks = bersihkanTeks(tarifMentah);
     if (tarifMentah is num) {
       tarifTeks = formatRupiah(tarifMentah);
     } else if (int.tryParse(tarifTeks) != null) {
       tarifTeks = formatRupiah(int.parse(tarifTeks));
+    } else if (double.tryParse(tarifTeks) != null) {
+      tarifTeks = formatRupiah(double.parse(tarifTeks));
     }
 
+    final namaPenyedia = bersihkanTeks(
+      json['penyedia'] ??
+          json['nama_layanan'] ??
+          json['operator'] ??
+          json['nama_armada'],
+    );
+
     return OpsiTarifTransportasiModel(
-      namaLayanan: bersihkanTeks(
-        json['nama_layanan'] ?? json['operator'] ?? json['nama_armada'] ?? 'Angkutan Wisata',
+      namaLayanan: namaPenyedia.isNotEmpty ? namaPenyedia : 'Angkutan Wisata',
+      moda: bersihkanTeks(
+        json['jenis_transport'] ??
+            json['moda'] ??
+            json['jenis_kendaraan'] ??
+            json['jenis'],
       ),
-      moda: bersihkanTeks(json['moda'] ?? json['jenis_kendaraan'] ?? json['jenis']),
-      jamBerangkat: bersihkanTeks(json['jam_berangkat'] ?? json['jadwal'] ?? json['waktu']),
+      jamBerangkat: bersihkanTeks(
+        json['jam_berlaku'] ??
+            json['jam_berangkat'] ??
+            json['jadwal'] ??
+            json['waktu'],
+      ),
       durasi: bersihkanTeks(json['estimasi_durasi'] ?? json['durasi']),
       tarif: tarifTeks,
       keterangan: bersihkanTeks(json['keterangan'] ?? json['catatan']),
@@ -301,4 +322,58 @@ class HasilCekTarifModel {
     required this.jarak,
     required this.daftarPilihan,
   });
+
+  /// Mengambil nama lokasi yang rapi baik dari objek `{id, nama_lokasi, ...}` maupun string langsung.
+  static String ekstrakNamaSimpul(dynamic nilai) {
+    if (nilai is Map) {
+      return bersihkanTeks(
+        nilai['nama_lokasi'] ?? nilai['nama'] ?? nilai['label'],
+      );
+    }
+    return bersihkanTeks(nilai);
+  }
+
+  /// Memetakan payload `data` dari endpoint `/mitra/transportasi/tarif`.
+  factory HasilCekTarifModel.dariJson(Map<String, dynamic> data) {
+    final infoRute = data['rute'] is Map<String, dynamic>
+        ? data['rute'] as Map<String, dynamic>
+        : <String, dynamic>{};
+
+    final namaRuteLangsung = bersihkanTeks(infoRute['nama_rute']);
+    final namaAsal = ekstrakNamaSimpul(infoRute['asal']);
+    final namaTujuan = ekstrakNamaSimpul(infoRute['tujuan']);
+
+    String namaRute = namaRuteLangsung;
+    if (namaRute.isEmpty && namaAsal.isNotEmpty && namaTujuan.isNotEmpty) {
+      namaRute = '$namaAsal → $namaTujuan';
+    } else if (namaRute.isEmpty && namaAsal.isNotEmpty) {
+      namaRute = namaAsal;
+    } else if (namaRute.isEmpty && namaTujuan.isNotEmpty) {
+      namaRute = namaTujuan;
+    }
+
+    final jarakMentah = bersihkanTeks(
+      infoRute['jarak'] ?? infoRute['jarak_km'],
+    );
+    String jarakTerformat = '';
+    if (jarakMentah.isNotEmpty) {
+      jarakTerformat = jarakMentah.toLowerCase().contains('km')
+          ? jarakMentah
+          : '$jarakMentah km';
+    }
+
+    final pilihanMentah = data['pilihan_transportasi'];
+    final daftarPilihan = pilihanMentah is List
+        ? pilihanMentah
+            .whereType<Map<String, dynamic>>()
+            .map(OpsiTarifTransportasiModel.dariJson)
+            .toList()
+        : <OpsiTarifTransportasiModel>[];
+
+    return HasilCekTarifModel(
+      namaRute: namaRute,
+      jarak: jarakTerformat,
+      daftarPilihan: daftarPilihan,
+    );
+  }
 }
