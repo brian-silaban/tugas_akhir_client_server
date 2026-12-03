@@ -8,21 +8,17 @@ import '../layanan/pengecualian_api.dart';
 import 'halaman_daftar.dart';
 import 'halaman_masuk.dart';
 
-/// Halaman profil akun, ganti kata sandi, peralihan Mode Admin, dan pengaturan URL server API.
+/// Halaman profil akun, ganti kata sandi, dan pengaturan akun JejakSumut.
 class HalamanAkun extends StatelessWidget {
   final KonfigurasiServer konfigurasiServer;
   final PengelolaSesi pengelolaSesi;
   final LayananApiBackend layananBackend;
-  final bool modeAdminAktif;
-  final ValueChanged<bool> onUbahModeAdmin;
 
   const HalamanAkun({
     super.key,
     required this.konfigurasiServer,
     required this.pengelolaSesi,
     required this.layananBackend,
-    required this.modeAdminAktif,
-    required this.onUbahModeAdmin,
   });
 
   @override
@@ -165,28 +161,6 @@ class HalamanAkun extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            if (pengelolaSesi.apakahAdmin)
-              Card(
-                child: SwitchListTile(
-                  secondary: const Icon(
-                    Icons.admin_panel_settings_rounded,
-                    color: WarnaJejakSumut.primerTeal,
-                  ),
-                  title: const Text(
-                    'Mode Panel Admin',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    modeAdminAktif
-                        ? 'Aktif — mengelola dasbor, destinasi, reservasi, & ulasan'
-                        : 'Nonaktif — menjelajah sebagai wisatawan',
-                    style: const TextStyle(fontSize: 12.5),
-                  ),
-                  value: modeAdminAktif,
-                  onChanged: onUbahModeAdmin,
-                ),
-              ),
-            const SizedBox(height: 10),
             Card(
               child: Column(
                 children: [
@@ -217,7 +191,6 @@ class HalamanAkun extends StatelessWidget {
                     ),
                     onTap: () async {
                       await pengelolaSesi.keluar();
-                      onUbahModeAdmin(false);
                     },
                   ),
                 ],

@@ -14,7 +14,7 @@ import 'halaman_favorit.dart';
 import 'halaman_katalog.dart';
 import 'halaman_tiket_saya.dart';
 
-/// Kerangka navigasi utama JejakSumut dengan peralihan adaptif mode Wisatawan dan Panel Admin.
+/// Kerangka navigasi utama JejakSumut dengan pemisahan penuh antara dasbor Wisatawan dan Panel Admin.
 class HalamanUtama extends StatefulWidget {
   final KonfigurasiServer konfigurasiServer;
   final PengelolaSesi pengelolaSesi;
@@ -34,13 +34,14 @@ class _HalamanUtamaState extends State<HalamanUtama> {
   late final LayananApiMitra _layananApiMitra;
 
   int _indeksTab = 0;
-  bool _modeAdminAktif = false;
+  late bool _apakahAdminSebelumnya;
   String? _kataKunciKatalog;
   String? _slugKategoriKatalog;
 
   @override
   void initState() {
     super.initState();
+    _apakahAdminSebelumnya = widget.pengelolaSesi.apakahAdmin;
     _layananBackend = LayananApiBackend(
       konfigurasi: widget.konfigurasiServer,
       pengelolaSesi: widget.pengelolaSesi,
@@ -59,9 +60,12 @@ class _HalamanUtamaState extends State<HalamanUtama> {
     if (!mounted) {
       return;
     }
+    final adminSekarang = widget.pengelolaSesi.apakahAdmin;
     setState(() {
-      if (!widget.pengelolaSesi.apakahAdmin) {
-        _modeAdminAktif = false;
+      // Arahkan langsung ke tab awal setiap kali peran sesi berubah (masuk/keluar Admin).
+      if (adminSekarang != _apakahAdminSebelumnya) {
+        _apakahAdminSebelumnya = adminSekarang;
+        _indeksTab = 0;
       }
       if (_indeksTab > 4) {
         _indeksTab = 0;
@@ -70,25 +74,21 @@ class _HalamanUtamaState extends State<HalamanUtama> {
   }
 
   void _bukaKatalogDenganFilter({String? kataKunci, String? slugKategori}) {
+    // Akun Admin tidak diperbolehkan membuka halaman katalog/dasbor pengguna umum.
+    if (widget.pengelolaSesi.apakahAdmin) {
+      return;
+    }
     setState(() {
-      _modeAdminAktif = false;
       _kataKunciKatalog = kataKunci;
       _slugKategoriKatalog = slugKategori;
       _indeksTab = 1;
     });
   }
 
-  void _ubahModeAdmin(bool aktif) {
-    setState(() {
-      _modeAdminAktif = widget.pengelolaSesi.apakahAdmin ? aktif : false;
-      _indeksTab = 0;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    final tampilPanelAdmin =
-        widget.pengelolaSesi.apakahAdmin && _modeAdminAktif;
+    // Akun Admin selalu terkunci di Panel Admin dan tidak dapat membuka dasbor pengguna umum.
+    final tampilPanelAdmin = widget.pengelolaSesi.apakahAdmin;
 
     final daftarHalaman = tampilPanelAdmin
         ? <Widget>[
@@ -108,8 +108,6 @@ class _HalamanUtamaState extends State<HalamanUtama> {
               konfigurasiServer: widget.konfigurasiServer,
               pengelolaSesi: widget.pengelolaSesi,
               layananBackend: _layananBackend,
-              modeAdminAktif: _modeAdminAktif,
-              onUbahModeAdmin: _ubahModeAdmin,
             ),
           ]
         : <Widget>[
@@ -143,8 +141,6 @@ class _HalamanUtamaState extends State<HalamanUtama> {
               konfigurasiServer: widget.konfigurasiServer,
               pengelolaSesi: widget.pengelolaSesi,
               layananBackend: _layananBackend,
-              modeAdminAktif: _modeAdminAktif,
-              onUbahModeAdmin: _ubahModeAdmin,
             ),
           ];
 

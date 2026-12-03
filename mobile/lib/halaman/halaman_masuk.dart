@@ -57,6 +57,11 @@ class _HalamanMasukState extends State<HalamanMasuk> {
       if (!mounted) {
         return;
       }
+      // Jika masuk sebagai Admin, tutup seluruh halaman pengguna umum dan langsung ke Panel Admin.
+      if (widget.pengelolaSesi.apakahAdmin) {
+        Navigator.of(context).popUntil((rute) => rute.isFirst);
+        return;
+      }
       Navigator.of(context).pop(true);
     } on PengecualianApi catch (kesalahan) {
       setState(() {
