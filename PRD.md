@@ -141,48 +141,42 @@ Konfigurasi endpoint dan mekanisme fallback disimpan di `frontend/.env`:
 
 ---
 
-## 5. Pembagian Tugas 5 Anggota Kelompok (Bebas Konflik Git)
+## 5. Pembagian Tugas 5 Anggota Kelompok (Sesuai Commit History Git)
 
-Dengan pemisahan folder `backend/` dan `frontend/`, 5 anggota kelompok dapat membagi tugas per fitur tanpa bentrok file:
+Dengan pemisahan folder `backend/`, `frontend/`, dan `mobile/`, pembagian tugas 5 anggota kelompok tercatat rapi pada riwayat commit Git tanpa bentrok:
 
-### 👤 Anggota 1 (joxtian) — Beranda, Katalog Eksplorasi & Detail Destinasi Sumut
+### 👤 Anggota 1 (Joxtians) — Beranda, Katalog Eksplorasi, Detail Destinasi, Peta Radius & Aplikasi Mobile Flutter (`mobile/`)
 - **Backend (`backend/`)**:
-  - `backend/app/Models/DestinasiModel.php`, `KategoriModel.php`, `GaleriDestinasiModel.php`
-  - `backend/app/Controllers/Api/DestinasiApiController.php` (`GET /api/v1/destinasi`, `GET /api/v1/kategori`, `GET /api/v1/destinasi/{slug}`)
-- **Frontend (`frontend/`)**:
-  - `frontend/app/Controllers/Home.php`, `frontend/app/Controllers/DestinasiController.php`
-  - `frontend/app/Views/welcome_message.php`, `frontend/app/Views/pages/destinasi/*`
-
-### 👤 Anggota 2 (Brian) — Integrasi Client-Server (HTTP Client Backend, 3 API Kelompok Mitra & Mobile Client)
+  - `DestinasiModel.php`, `KategoriModel.php`, `GaleriDestinasiModel.php`, `JejakSumutSeeder.php`, `DestinasiApiController.php`, `KategoriApiController.php`, status koneksi root `Home.php`, serta perbaikan data reservasi & dasbor admin.
 - **Frontend Web (`frontend/`)**:
-  - `frontend/app/Libraries/LayananApiBackend.php` (Helper pemanggil REST API `backend/`)
-  - `frontend/app/Libraries/LayananApiMitra.php` (Pemanggil REST API 3 kelompok mitra: **Kuliner/Rumah Makan**, **Penginapan**, dan **Transportasi** + Mock Fallback)
-  - `frontend/app/Views/components/rekomendasi_mitra.php` (Tampilan kartu rekomendasi & peta hybrid 3 layanan mitra di halaman Detail Wisata)
+  - `Home.php`, `DestinasiController.php`, `welcome_message.php`, `pages/destinasi/*`, perbaikan UX halaman masuk/daftar & peta mitra hybrid/radius.
 - **Mobile Flutter (`mobile/`)**:
-  - `mobile/lib/layanan/layanan_api_backend.dart` & `mobile/lib/layanan/layanan_api_mitra.dart`
-- **Backend (`backend/`)**:
-  - Dokumentasi & pengujian koleksi Postman `/api/v1/destinasi` untuk dibagikan ke kelompok lain + deployment ke VM Azure.
+  - Pembuatan utama aplikasi Android Flutter (`mobile/lib/*`, `mobile/android/*`, serta build APK rilis `mobile/rilis/jejaksumut.apk`).
 
-### 👤 Anggota 3 (hafiz) — Autentikasi Token (`401`/`403`), Sesi Pengguna & Fitur Favorit
-- **Backend (`backend/`)**:
-  - `backend/app/Models/PenggunaModel.php`, `backend/app/Models/FavoritModel.php`
-  - `backend/app/Controllers/Api/AutentikasiApiController.php`, `backend/app/Controllers/Api/FavoritApiController.php`
-- **Frontend (`frontend/`)**:
-  - `frontend/app/Controllers/AutentikasiController.php`, `frontend/app/Controllers/FavoritController.php`
-  - `frontend/app/Filters/AutentikasiFilter.php`, `frontend/app/Filters/AdminFilter.php`
-  - `frontend/app/Views/pages/autentikasi/*`, `frontend/app/Views/pages/member/favorit.php`
+### 👤 Anggota 2 (Brian) — Arsitektur Client-Server, Integrasi 3 API Mitra, Keamanan/Performa, Postman & Deployment VM Azure
+- **Arsitektur, Keamanan & Database**:
+  - Pemisahan arsitektur `backend/` & `frontend/`, objek DB K2 (`View`, `Trigger`, `Function`, *least-privilege* `setup_hak_akses_k2.sql`), `HeaderKeamananFilter`, penguatan token HMAC/CSRF/anti-IDOR, optimasi performa, dan deployment Cloud VM Azure (`70.153.136.38`) + domain HTTPS `vulnera.web.id`.
+- **Frontend Web (`frontend/`)**:
+  - `LayananApiBackend.php`, `LayananApiMitra.php` (live API **Kuliner**, **Penginapan / Singgah Medan**, dan **Transportasi** + `MitraTransportController` + Mock Fallback), `rekomendasi_mitra.php`, perombakan UI/UX Beranda & Hero Carousel, serta penyempurnaan peta mitra & ulasan.
+- **Dokumentasi & Pengujian API (`postman/`)**:
+  - Koleksi Postman `JejakSumut_API.postman_collection.json`, environment Lokal & VM Azure, serta `PANDUAN_API_MITRA.md`.
 
-### 👤 Anggota 4 (samuel) — Transaksi Pemesanan Tiket (ACID Transaction), E-Ticket & Sistem Ulasan
+### 👤 Anggota 3 (Hafiz) — Autentikasi Token HMAC (`401`/`403`), Rate Limiting, Sesi, Favorit & QA/Demo
 - **Backend (`backend/`)**:
-  - `backend/app/Models/PemesananModel.php`, `backend/app/Models/UlasanModel.php`
-  - `backend/app/Controllers/Api/PemesananApiController.php`, `backend/app/Controllers/Api/UlasanApiController.php`
-- **Frontend (`frontend/`)**:
-  - `frontend/app/Controllers/PemesananController.php`, `frontend/app/Controllers/UlasanController.php`
-  - `frontend/app/Views/pages/member/pemesanan.php`, `frontend/app/Views/components/bagian_ulasan.php`
+  - `PenggunaModel.php`, `FavoritModel.php`, `AutentikasiApiController.php`, `FavoritApiController.php`, `AutentikasiTokenFilter.php`, `PeranAdminFilter.php`, validasi ketat koordinat & kuota harian WIB.
+- **Frontend & Dokumentasi**:
+  - `AutentikasiController.php`, `FavoritController.php`, `AutentikasiFilter.php`, `AdminFilter.php`, `pages/autentikasi/*`, `pages/member/favorit.php`, styling kartu mini popup & legenda pin peta, serta `ALUR_DEMO.md`.
 
-### 👤 Anggota 5 (andreas) — Database Scraping Sumut, Objek DB (`View`/`Trigger`/`Function`) & Dasbor Admin
-- **Database & Backend (`backend/`)**:
-  - Scraping dataset destinasi wisata Sumatera Utara, penyusunan skema tabel, `VIEW`, `TRIGGER`, `STORED FUNCTION`, serta endpoint Admin pada `backend/app/Controllers/Api/AdminApiController.php`.
-- **Frontend (`frontend/`)**:
-  - `frontend/app/Controllers/Admin/DasborController.php`, `DestinasiAdminController.php`, `PemesananAdminController.php`
-  - `frontend/app/Views/pages/admin/*`
+### 👤 Anggota 4 (Samuel) — Transaksi Reservasi E-Pass (ACID), E-Ticket, Sistem Ulasan & Penyempurnaan Mobile
+- **Backend (`backend/`)**:
+  - `PemesananModel.php` (transaksi ACID, status otomatis `aktif`/`kadaluarsa`, pembatalan via `sp_batalkan_pemesanan_member`), `UlasanModel.php`, `PemesananApiController.php`, `UlasanApiController.php`.
+- **Frontend Web (`frontend/`)**:
+  - `PemesananController.php`, `UlasanController.php`, `pages/member/pemesanan.php`, `pages/member/etiket.php`, `components/bagian_ulasan.php`.
+- **Mobile Flutter (`mobile/`)**:
+  - Perbaikan pembatalan tiket mobile, pembatasan akun admin agar langsung masuk Panel Admin Mobile, dan perapihan Peta Interaktif Mitra mobile.
+
+### 👤 Anggota 5 (Andreas) — Panel Pengelola (Admin), *Optimistic Locking* (`409`), Pembersihan Fitur & Dokumentasi
+- **Backend (`backend/`)**:
+  - `BasisAdminApiController.php`, `AdminApiController.php`, `DestinasiAdminApiController.php` (*Optimistic Locking* `versi_data` + `FOR UPDATE`), serta pembersihan rute usang.
+- **Frontend & Lintas Platform**:
+  - `Controllers/Admin/*` (`DasborController`, `DestinasiAdminController`, `PemesananAdminController`), `Views/pages/admin/*`, `public/css/panel-admin.css`, proteksi *double-submit* form pemesanan, notifikasi SweetAlert2 toast, perapihan `README.md`, serta penghapusan fitur lupa sandi dan integrasi Tour Guide di Web & Mobile.

@@ -12,11 +12,11 @@ Dosen Penguji: **Donny Sanjaya, M.Kom.**
 
 | Modul | Fokus Utama | Direktori / Komponen Kunci |
 | :--- | :--- | :--- |
-| **Anggota 1** | Beranda, Katalog Eksplorasi & Detail Destinasi | `DestinasiApiController`, `KategoriApiController`, `Home`, `DestinasiController` |
-| **Anggota 2** | Integrasi Client-Server & 3 REST API Kelompok Mitra | `LayananApiBackend`, `LayananApiMitra`, `MitraTransportController`, `rekomendasi_mitra.php` |
-| **Anggota 3** | Autentikasi Token HMAC, RBAC, Sesi & Favorit | `AutentikasiApiController`, `FavoritApiController`, `AutentikasiTokenFilter`, `PeranAdminFilter`, `AutentikasiController` |
-| **Anggota 4** | Transaksi Reservasi E-Pass (ACID), E-Ticket & Ulasan | `PemesananApiController`, `UlasanApiController`, `PemesananModel`, `UlasanModel`, `PemesananController` |
-| **Anggota 5** | Perancangan DB, Objek DB (View/SP/Trigger) & Panel Pengelola | `Migrations/`, `schema_postgresql.sql`, `setup_hak_akses_k2.sql`, `AdminApiController`, `DestinasiAdminApiController`, `Controllers/Admin/*` |
+| **Anggota 1 (Joxtians)** | Beranda, Katalog, Detail Destinasi, Peta Radius & Pembuat Utama Aplikasi Mobile Flutter | `DestinasiApiController`, `KategoriApiController`, `JejakSumutSeeder`, `Home`, `DestinasiController`, `mobile/` & APK rilis |
+| **Anggota 2 (Brian)** | Arsitektur Client-Server, Integrasi 3 API Mitra, Keamanan/Performa, Postman & Deployment VM Azure | `LayananApiBackend`, `LayananApiMitra`, `MitraTransportController`, `rekomendasi_mitra.php`, `HeaderKeamananFilter`, `setup_hak_akses_k2.sql`, `postman/`, HTTPS `vulnera.web.id` |
+| **Anggota 3 (Hafiz)** | Autentikasi Token HMAC, RBAC (`401`/`403`), Rate Limiting, Sesi, Favorit & QA/Demo | `AutentikasiApiController`, `FavoritApiController`, `AutentikasiTokenFilter`, `PeranAdminFilter`, `AutentikasiController`, `FavoritController`, validasi koordinat/WIB, `ALUR_DEMO.md` |
+| **Anggota 4 (Samuel)** | Transaksi Reservasi E-Pass (ACID), Status Otomatis, E-Ticket, Ulasan & Penyempurnaan Tiket/Admin Mobile | `PemesananApiController`, `UlasanApiController`, `PemesananModel`, `UlasanModel`, `PemesananController`, `etiket.php`, pembatalan tiket & pembatasan Panel Admin di `mobile/` |
+| **Anggota 5 (Andreas)** | Panel Pengelola / Admin, *Optimistic Locking* (`409`), Pembersihan Fitur & Dokumentasi Arsitektur | `AdminApiController`, `DestinasiAdminApiController`, `Controllers/Admin/*`, `Views/pages/admin/*`, `panel-admin.css`, `README.md`, penghapusan lupa sandi & Tour Guide |
 
 ---
 
