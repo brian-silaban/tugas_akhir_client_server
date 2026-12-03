@@ -242,15 +242,11 @@
                     </button>
                 </form>
 
-                <div class="mt-6 flex items-center justify-between text-xs text-on-surface-variant">
+                <div class="mt-6 flex items-center justify-start text-xs text-on-surface-variant">
                     <a href="<?= base_url(! empty($sudah_masuk) ? '/' : '/masuk') ?>"
                        class="inline-flex items-center gap-1 font-medium text-on-surface hover:text-primary transition-colors">
                         <span class="material-symbols-outlined text-base" aria-hidden="true">arrow_back</span>
                         <span><?= ! empty($sudah_masuk) ? 'Kembali ke Beranda' : 'Kembali ke Halaman Masuk' ?></span>
-                    </a>
-                    <a href="<?= base_url('/lupa-sandi') ?>"
-                       class="font-semibold text-primary-container hover:text-primary underline underline-offset-2">
-                        Lupa kata sandi?
                     </a>
                 </div>
             </div>

@@ -13,10 +13,6 @@ $routes->get('masuk', 'AutentikasiController::masuk');
 $routes->post('masuk', 'AutentikasiController::prosesMasuk', ['filter' => 'csrf']);
 $routes->get('ganti-sandi', 'AutentikasiController::gantiSandi');
 $routes->post('ganti-sandi', 'AutentikasiController::prosesGantiSandi', ['filter' => 'csrf']);
-$routes->get('lupa-sandi', 'AutentikasiController::lupaSandi');
-$routes->post('lupa-sandi', 'AutentikasiController::prosesLupaSandi', ['filter' => 'csrf']);
-$routes->get('reset-sandi', 'AutentikasiController::resetSandi');
-$routes->post('reset-sandi', 'AutentikasiController::prosesResetSandi', ['filter' => 'csrf']);
 
 if ($modeClient === 'admin') {
     $routes->get('/', static fn () => redirect()->to(site_url('admin')));

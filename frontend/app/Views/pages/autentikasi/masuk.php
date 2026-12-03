@@ -167,15 +167,9 @@
 
                     <!-- Input Kata Sandi -->
                     <div>
-                        <div class="flex items-center justify-between mb-1.5">
-                            <label for="kata_sandi" class="block text-sm font-medium text-on-surface">
-                                Kata Sandi
-                            </label>
-                            <a href="<?= base_url('lupa-sandi') ?>"
-                               class="text-xs font-semibold text-primary-container hover:text-primary transition-colors underline underline-offset-2">
-                                Lupa kata sandi?
-                            </a>
-                        </div>
+                        <label for="kata_sandi" class="block text-sm font-medium text-on-surface mb-1.5">
+                            Kata Sandi
+                        </label>
                         <div class="relative">
                             <input
                                 type="password"
