@@ -350,8 +350,12 @@
      * Memvalidasi koordinat GPS agar nilai kosong, NaN, atau di luar rentang bumi tidak merusak peta.
      */
     function validasiKoordinatJs(latMentah, lngMentah) {
-        if (latMentah === null || latMentah === undefined || latMentah === '' ||
-            lngMentah === null || lngMentah === undefined || lngMentah === '') {
+        if (latMentah === null || latMentah === undefined || typeof latMentah === 'boolean' ||
+            lngMentah === null || lngMentah === undefined || typeof lngMentah === 'boolean') {
+            return null;
+        }
+
+        if (String(latMentah).trim() === '' || String(lngMentah).trim() === '') {
             return null;
         }
 
@@ -364,7 +368,7 @@
         if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
             return null;
         }
-        if (lat === 0 && lng === 0) {
+        if (lat === 0 || lng === 0) {
             return null;
         }
 
@@ -1423,7 +1427,11 @@
 
                     // Pastikan jarak_km berupa angka valid atau hitung ulang dari koordinat destinasi
                     const jarakMentah = salinan.jarak_km;
-                    const jarakValid = jarakMentah !== null && jarakMentah !== '' && Number.isFinite(Number(jarakMentah));
+                    const jarakValid = typeof jarakMentah !== 'boolean' &&
+                        jarakMentah !== null &&
+                        jarakMentah !== undefined &&
+                        String(jarakMentah).trim() !== '' &&
+                        Number.isFinite(Number(jarakMentah));
                     if (jarakValid) {
                         salinan.jarak_km = Number(jarakMentah);
                     } else if (koordinatDestinasi) {

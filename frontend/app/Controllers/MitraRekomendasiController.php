@@ -104,7 +104,7 @@ class MitraRekomendasiController extends BaseController
             return null;
         }
 
-        if ($lintang === 0.0 && $bujur === 0.0) {
+        if ($lintang === 0.0 || $bujur === 0.0) {
             return null;
         }
 
