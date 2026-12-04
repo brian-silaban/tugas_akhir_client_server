@@ -561,6 +561,7 @@
                                     "    pm.expect(isi.data.kode_pemesanan).to.match(/^JSM-/);",
                                     "    if (isi.data.id) {",
                                     "        pm.collectionVariables.set('id_pemesanan', String(isi.data.id));",
+                                    "        pm.environment.set('id_pemesanan', String(isi.data.id));",
                                     "    }",
                                     "});"
                                 ],
@@ -961,6 +962,7 @@
                                     "    const token = (isi.data && isi.data.token) ? isi.data.token : isi.token;",
                                     "    if (token) {",
                                     "        pm.collectionVariables.set('token_autentikasi', token);",
+                                    "        pm.environment.set('token_autentikasi', token);",
                                     "    }",
                                     "}"
                                 ],
