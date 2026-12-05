@@ -9225,7 +9225,16 @@
       "sub_kategori": "Istana & Peninggalan Kerajaan",
       "klasifikasi_status": "Unggulan",
       "deskripsi": "Istana Maimun atau Istana Maimoon adalah istana Kesultanan Deli yang merupakan salah satu ikon Kota Medan, Sumatera Utara. Istana ini terletak di Jalan Brigadir Jenderal Katamso, Aur, Medan Maimun. Istana Maimun didesain oleh arsitek Capt. Theodoor van Erp, seorang tentara Hindia Belanda yang dibangun atas perintah Sultan Deli, Sultan Ma'moen Al Rasyid.",
-      "fasilitas": [],
+      "fasilitas": [
+        "Areal Parkir",
+        "Kamar Mandi Umum",
+        "Kios Souvenir",
+        "Musholla",
+        "Kesenian dan Budaya",
+        "Spot Foto"
+      ],
+      "jam_buka": "08:00:00",
+      "jam_tutup": "17:00:00",
       "harga_tiket": "Rp 10.000",
       "pengelola": "Yayasan Sultan Ma’moen Al Rasyid & Dinas Pariwisata Kota Medan",
       "no_telp": "061-4518712",
@@ -9239,7 +9248,7 @@
       "id_wisata": 581,
       "kode_kabupaten": "1275",
       "jenis_daerah": "Kota",
-      "fasilitas_str": "",
+      "fasilitas_str": "Areal Parkir, Kamar Mandi Umum, Kios Souvenir, Musholla, Kesenian dan Budaya, Spot Foto",
       "harga_tiket_rp": 10000,
       "keterangan_tiket": "Tiket masuk resmi (Dewasa Rp 10.000 / Anak Rp 5.000)"
     },

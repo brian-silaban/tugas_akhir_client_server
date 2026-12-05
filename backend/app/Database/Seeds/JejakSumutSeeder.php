@@ -341,6 +341,9 @@ class JejakSumutSeeder extends Seeder
                     $objek['longitude'] ?? null
                 );
 
+                $jamBuka  = $this->nilaiAtauNull($objek['jam_buka'] ?? null);
+                $jamTutup = $this->nilaiAtauNull($objek['jam_tutup'] ?? null);
+
                 $dataUmum = [
                     'id_kategori'        => $petaKategori[$kategoriUtama] ?? 1,
                     'kode_kabupaten'     => (string) $objek['kode_kabupaten'],
@@ -368,6 +371,13 @@ class JejakSumutSeeder extends Seeder
                     'diperbarui_pada'    => $waktuSekarang,
                 ];
 
+                if ($jamBuka !== null) {
+                    $dataUmum['jam_buka'] = $jamBuka;
+                }
+                if ($jamTutup !== null) {
+                    $dataUmum['jam_tutup'] = $jamTutup;
+                }
+
                 if (isset($idTerdaftar[$idDestinasi])) {
                     $destinasiDiperbarui[$idDestinasi] = $dataUmum;
                 } else {
@@ -375,8 +385,8 @@ class JejakSumutSeeder extends Seeder
                         ['id' => $idDestinasi],
                         $dataUmum,
                         [
-                            'jam_buka'      => null,
-                            'jam_tutup'     => null,
+                            'jam_buka'      => $jamBuka,
+                            'jam_tutup'     => $jamTutup,
                             'rata_rating'   => 0.00,
                             'jumlah_ulasan' => 0,
                             'dibuat_pada'   => $waktuSekarang,
