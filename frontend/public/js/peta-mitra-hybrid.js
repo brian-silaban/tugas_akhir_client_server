@@ -1163,7 +1163,13 @@
 
             pinDestinasiUtama.bindPopup(
                 buatKontenPopupDestinasi(infoDestinasi, koordinatDestinasi),
-                { maxWidth: 300, minWidth: 256 }
+                {
+                    maxWidth: 300,
+                    minWidth: 256,
+                    autoPan: true,
+                    autoPanPaddingTopLeft: window.L.point(16, 16),
+                    autoPanPaddingBottomRight: window.L.point(16, 16),
+                }
             );
         } else {
             tampilkanStatusPeta('Koordinat GPS destinasi utama belum tersedia; menampilkan peta wilayah Sumatera Utara.', false);
@@ -1355,6 +1361,9 @@
                 marker.bindPopup(kontenPopup.elemenKartu, {
                     maxWidth: 300,
                     minWidth: 256,
+                    autoPan: true,
+                    autoPanPaddingTopLeft: window.L.point(16, 16),
+                    autoPanPaddingBottomRight: window.L.point(16, 16),
                 });
 
                 if (kontenPopup.elemenInfoRute) {

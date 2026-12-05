@@ -209,7 +209,7 @@ $konfigurasiHybrid = [
         <div
             id="kanvas-peta-hybrid"
             tabindex="0"
-            class="w-full h-80 sm:h-96 rounded-xl overflow-hidden border border-surface-variant/60 bg-surface-container relative z-0 touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            class="w-full h-[460px] sm:h-[540px] lg:h-[580px] rounded-xl overflow-hidden border border-surface-variant/60 bg-surface-container relative z-0 touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             role="region"
             aria-label="Peta interaktif destinasi dan layanan mitra"
         ></div>
