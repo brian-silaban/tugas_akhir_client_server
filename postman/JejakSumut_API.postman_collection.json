@@ -984,7 +984,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"email\": \"admin@jejaksumut.id\",\n  \"kata_sandi\": \"admin123\"\n}"
+                            "raw": "{\n  \"email\": \"admin@jejaksumut.id\",\n  \"kata_sandi\": \"<KATA_SANDI_ADMIN>\"\n}"
                         },
                         "url": {
                             "raw": "{{base_url}}/api/v1/autentikasi/masuk",
@@ -998,7 +998,7 @@
                                 "masuk"
                             ]
                         },
-                        "description": "Autentikasi pengguna (Member: raka@jejaksumut.id / member123, Admin: admin@jejaksumut.id / admin123). Skrip test otomatis menyimpan token ke token_autentikasi."
+                        "description": "Autentikasi pengguna (Member: raka@jejaksumut.id / <KATA_SANDI_MEMBER>, Admin: admin@jejaksumut.id / <KATA_SANDI_ADMIN>). Skrip test otomatis menyimpan token ke token_autentikasi."
                     },
                     "response": []
                 },
@@ -1167,7 +1167,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"kata_sandi_lama\": \"admin123\",\n  \"kata_sandi_baru\": \"SandiBaru123\",\n  \"konfirmasi_kata_sandi\": \"TidakCocok123\"\n}"
+                            "raw": "{\n  \"kata_sandi_lama\": \"<KATA_SANDI_ADMIN>\",\n  \"kata_sandi_baru\": \"SandiBaru123\",\n  \"konfirmasi_kata_sandi\": \"TidakCocok123\"\n}"
                         },
                         "url": {
                             "raw": "{{base_url}}/api/v1/auth/ganti-sandi",
@@ -1650,7 +1650,7 @@
                                     "        url: pm.variables.replaceIn('{{base_url}}/api/v1/auth/masuk'),",
                                     "        method: 'POST',",
                                     "        header: { 'Content-Type': 'application/json', 'Accept': 'application/json' },",
-                                    "        body: { mode: 'raw', raw: JSON.stringify({ email: 'raka@jejaksumut.id', kata_sandi: 'member123' }) }",
+                                    "        body: { mode: 'raw', raw: JSON.stringify({ email: 'raka@jejaksumut.id', kata_sandi: '<KATA_SANDI_MEMBER>' }) }",
                                     "    }, function (err, res) {",
                                     "        if (!err && res && res.code === 200) {",
                                     "            const data = res.json();",

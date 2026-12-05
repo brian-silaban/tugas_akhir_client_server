@@ -155,7 +155,7 @@ Dengan pemisahan folder `backend/`, `frontend/`, dan `mobile/`, pembagian tugas 
 
 ### 👤 Anggota 2 (Brian) — Arsitektur Client-Server, Integrasi 3 API Mitra, Keamanan/Performa, Postman & Deployment VM Azure
 - **Arsitektur, Keamanan & Database**:
-  - Pemisahan arsitektur `backend/` & `frontend/`, objek DB K2 (`View`, `Trigger`, `Function`, *least-privilege* `setup_hak_akses_k2.sql`), `HeaderKeamananFilter`, penguatan token HMAC/CSRF/anti-IDOR, optimasi performa, dan deployment Cloud VM Azure (`70.153.136.38`) + domain HTTPS `vulnera.web.id`.
+  - Pemisahan arsitektur `backend/` & `frontend/`, objek DB K2 (`View`, `Trigger`, `Function`, *least-privilege* `setup_hak_akses_k2.sql`), `HeaderKeamananFilter`, penguatan token HMAC/CSRF/anti-IDOR, optimasi performa, dan deployment Cloud VM Azure (`<IP_VM_AZURE>`) + domain HTTPS `vulnera.web.id`.
 - **Frontend Web (`frontend/`)**:
   - `LayananApiBackend.php`, `LayananApiMitra.php` (live API **Kuliner**, **Penginapan / Singgah Medan**, dan **Transportasi** + `MitraTransportController` + Mock Fallback), `rekomendasi_mitra.php`, perombakan UI/UX Beranda & Hero Carousel, serta penyempurnaan peta mitra & ulasan.
 - **Dokumentasi & Pengujian API (`postman/`)**:

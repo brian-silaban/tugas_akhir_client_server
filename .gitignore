@@ -87,8 +87,6 @@ frontend/vendor/
 _modules/*
 .php-version
 .idea/
-!mobile/.idea/
-!mobile/.idea/**
 *.iml
 /nbproject/
 /nbbuild/
@@ -112,3 +110,6 @@ Document/
 /envAzureBackend.md
 /envAzureFrontend.md
 /PANDUAN_PRESENTASI_BRIAN.md
+/video/
+/Naskah_PPT_dan_PRD_Samuel_Anggota4_JejakSumut.pdf
+/Panduan_Sidang_Samuel_Anggota4_JejakSumut.pdf

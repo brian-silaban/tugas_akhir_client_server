@@ -6,7 +6,7 @@ Dokumen ini berisi urutan lengkap demonstrasi aplikasi **JejakSumut** (*Jelajahi
 
 ## 0. Persiapan Sebelum Demo
 
-1. **Pastikan layanan PostgreSQL aktif** (di VM Azure `70.153.136.38` atau server terpisah) dan file `.env` sudah terkonfigurasi:
+1. **Pastikan layanan PostgreSQL aktif** (di VM Azure `<IP_VM_AZURE>` atau server terpisah) dan file `.env` sudah terkonfigurasi:
    - `backend/.env` terhubung ke database PostgreSQL `jejaksumut_db` (memakai role *least privilege* `jejaksumut_app_publik` & `jejaksumut_app_admin`), memiliki `JEJAKSUMUT_KUNCI_TOKEN` (minimal 32 karakter), dan menggunakan `CI_ENVIRONMENT = production` saat demo agar tidak membocorkan detail error server (`K5`).
    - `frontend/.env` mengarah ke `JEJAKSUMUT_BACKEND_API_URL` (`https://api-jejaksumut.vulnera.web.id/api/v1` atau `http://localhost:8080/api/v1`) dan URL **3 kelompok mitra** (Kuliner, Penginapan, Transportasi).
 2. **Jalankan Backend & Frontend Web pada 2 tab terminal terpisah** (bila demo menggunakan server lokal):

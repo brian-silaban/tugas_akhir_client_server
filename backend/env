@@ -32,10 +32,10 @@
 # DATABASE (PostgreSQL — Cloud VM Azure)
 #--------------------------------------------------------------------
 
-# database.default.hostname = 70.153.136.38
+# database.default.hostname = <IP_VM_AZURE>
 # database.default.database = jejaksumut_db
 # database.default.username = jejaksumut_user
-# database.default.password = (Tanya aku di Grup WA)
+# database.default.password = <ISI_PASSWORD_DATABASE>
 # database.default.charset  = utf8
 # database.default.DBDriver = Postgre
 # database.default.DBPrefix =

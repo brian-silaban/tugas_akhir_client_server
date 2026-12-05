@@ -18,7 +18,7 @@ Dokumen ini adalah panduan utama (*Single Source of Truth*) untuk seluruh AI Cod
 - **Cakupan Wilayah**: Destinasi wisata di **Sumatera Utara** (*Danau Toba, Samosir, Medan, Karo/Berastagi, Langkat/Bukit Lawang/Tangkahan, Tapanuli Tengah, Kepulauan Nias, Simalungun, Deli Serdang*, dll.)
 - **Tech Stack**:
   - **Backend (`backend/`)**: PHP 8.2+ dengan **CodeIgniter 4 (CI4)** khusus penyedia **REST API (JSON)** pada Port `8080`.
-  - **Database (`backend/app/Database/`)**: **PostgreSQL** (`DBDriver = Postgre`, Port `5432`) — berjalan terpusat di Cloud VM Azure (`70.153.136.38`).
+  - **Database (`backend/app/Database/`)**: **PostgreSQL** (`DBDriver = Postgre`, Port `5432`) — berjalan terpusat di Cloud VM Azure (`<IP_VM_AZURE>`).
   - **Frontend (`frontend/`)**: **CodeIgniter 4 (CI4)** khusus **Client Web UI** pada Port `8081` (Semantic HTML5, Tailwind CSS, Vanilla JS / Alpine.js, Material Symbols / SVG Icons). **Frontend dilarang mengakses database PostgreSQL secara langsung**; seluruh data diambil melalui HTTP Request ke REST API `backend/` dan REST API 4 kelompok mitra.
 - **Struktur Direktori Utama**:
   - **`backend/` (Server REST API & Database PostgreSQL)**:

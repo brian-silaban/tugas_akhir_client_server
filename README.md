@@ -22,7 +22,7 @@ Dosen Penguji: **Donny Sanjaya, M.Kom.**
 
 ## 2. Arsitektur Sistem Client-Server
 
-Sistem dipisahkan secara tegas menjadi **1 Web API Server (`backend/`)**, **2 Aplikasi Client lintas platform** (**Web CI4 `frontend/`** dan **Mobile Flutter `mobile/`** — masing-masing mendukung mode Wisatawan dan Panel Pengelola/Admin), serta **1 Database Server PostgreSQL** terpisah di Cloud VM Azure (`70.153.136.38`). Seluruh aplikasi client dilarang mengakses PostgreSQL secara langsung dan wajib berkomunikasi melalui protokol HTTP/JSON.
+Sistem dipisahkan secara tegas menjadi **1 Web API Server (`backend/`)**, **2 Aplikasi Client lintas platform** (**Web CI4 `frontend/`** dan **Mobile Flutter `mobile/`** — masing-masing mendukung mode Wisatawan dan Panel Pengelola/Admin), serta **1 Database Server PostgreSQL** terpisah di Cloud VM Azure (`<IP_VM_AZURE>`). Seluruh aplikasi client dilarang mengakses PostgreSQL secara langsung dan wajib berkomunikasi melalui protokol HTTP/JSON.
 
 ```mermaid
 flowchart LR
