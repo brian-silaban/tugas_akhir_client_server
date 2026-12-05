@@ -323,7 +323,7 @@ $konfigurasiHybrid = [
             </div>
         </div>
 
-        <!-- Bilah Checkbox "Pilih semua" (Indeterminate) & Tombol "Hapus semua pilihan" -->
+        <!-- Bilah Checkbox "Pilih semua" (Indeterminate) & Info Pilihan Peta -->
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-surface-variant/40">
             <div class="flex flex-wrap items-center gap-3">
                 <label for="cek-pilih-semua-mitra" class="inline-flex items-center gap-2 text-xs font-semibold text-on-surface cursor-pointer select-none">
@@ -338,15 +338,6 @@ $konfigurasiHybrid = [
                     0 / 0 tampil di peta
                 </span>
             </div>
-
-            <button
-                type="button"
-                id="tombol-hapus-semua-pilihan"
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-outline-variant/80 bg-surface-container-lowest hover:bg-surface-container text-xs font-medium text-on-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-                <span class="material-symbols-outlined text-sm text-outline" aria-hidden="true">deselect</span>
-                <span>Hapus semua pilihan</span>
-            </button>
         </div>
 
         <div

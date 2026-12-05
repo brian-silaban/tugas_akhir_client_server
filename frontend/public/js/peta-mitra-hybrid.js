@@ -334,7 +334,6 @@
     const filterBukaSekarangEl = document.getElementById('filter-buka-sekarang');
     const cekPilihSemuaItemEl = document.getElementById('cek-pilih-semua-mitra');
     const infoPilihanMitraEl = document.getElementById('info-pilihan-mitra');
-    const tombolHapusSemuaPilihanEl = document.getElementById('tombol-hapus-semua-pilihan');
     const infoStatusDaftarEl = document.getElementById('info-status-daftar-mitra');
     const wadahDaftarTerpaduEl = document.getElementById('daftar-kartu-mitra-terpadu');
 
@@ -2482,27 +2481,12 @@
         const daftarTerfilter = ambilDaftarMitraTerfilter();
         const jumlahDiLuarRadius = daftarSemuaMitra.length - daftarDalamRadius.length;
 
-        // Kumpulkan peringatan API yang sedang gagal agar selalu jelas bagi pengguna
-        const daftarPeringatanApi = [];
-        Object.keys(statusApiPerMitra).forEach(function (kode) {
-            const st = statusApiPerMitra[kode];
-            if (st && st.gagalMuat) {
-                daftarPeringatanApi.push(st.namaLayanan);
-            }
-        });
-
         if (infoStatusDaftarEl) {
             infoStatusDaftarEl.replaceChildren();
 
             const teksInfo = document.createElement('span');
-            if (daftarPeringatanApi.length > 0) {
-                teksInfo.textContent = 'Menampilkan ' + daftarTerfilter.length + ' mitra' +
-                    (modeSemuaWilayah ? ' (semua wilayah).' : ' dalam radius ' + radiusAktifKm + ' km.') +
-                    ' • Sebagian API mitra gagal dimuat (' + daftarPeringatanApi.join(', ') + '), data dari API lain tetap tampil.';
-            } else {
-                teksInfo.textContent = 'Menampilkan ' + daftarTerfilter.length + ' layanan mitra' +
-                    (modeSemuaWilayah ? ' di semua wilayah Sumatera Utara.' : ' dalam radius ' + radiusAktifKm + ' km dari ' + titikPusatAktif.label + '.');
-            }
+            teksInfo.textContent = 'Menampilkan ' + daftarTerfilter.length + ' layanan mitra' +
+                (modeSemuaWilayah ? ' di semua wilayah Sumatera Utara.' : ' dalam radius ' + radiusAktifKm + ' km dari ' + titikPusatAktif.label + '.');
             infoStatusDaftarEl.appendChild(teksInfo);
 
             if (!modeSemuaWilayah && jumlahDiLuarRadius > 0) {
@@ -3103,19 +3087,6 @@
         centangSemuaMitraDalamRadius();
         perbaruiHitunganKategori();
 
-        const daftarGagal = Object.keys(statusApiPerMitra).filter(function (kode) {
-            return statusApiPerMitra[kode].gagalMuat;
-        });
-        if (daftarGagal.length > 0) {
-            const namaGagal = daftarGagal.map(function (kode) {
-                return statusApiPerMitra[kode].namaLayanan;
-            });
-            tampilkanStatusPeta(
-                'Peringatan: gagal terhubung ke ' + namaGagal.join(', ') + '. Layanan dari API mitra lain tetap ditampilkan.',
-                true
-            );
-        }
-
         sesuaikanRadiusOtomatisJikaKosong();
         renderSemuaKartuTerpadu();
         renderLayerPinPeta();
@@ -3389,15 +3360,6 @@
                     hapusJalurAktif();
                 }
             }
-            renderLayerPinPeta();
-            sinkronkanCheckboxDaftar();
-        });
-    }
-
-    if (tombolHapusSemuaPilihanEl) {
-        tombolHapusSemuaPilihanEl.addEventListener('click', function () {
-            idTercentang.clear();
-            hapusJalurAktif();
             renderLayerPinPeta();
             sinkronkanCheckboxDaftar();
         });
