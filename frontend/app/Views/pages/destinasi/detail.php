@@ -258,18 +258,6 @@ $versiJsHybrid     = $ambilVersiAset('js/peta-mitra-hybrid.js');
                     <?php endif; ?>
                 </section>
 
-                <!-- Komponen Ulasan & Rating Bintang (Anggota 4) -->
-                <?php if (is_file(APPPATH . 'Views/components/bagian_ulasan.php')) : ?>
-                    <?= view('components/bagian_ulasan', [
-                        'id_destinasi'       => $idDestinasi,
-                        'slug_destinasi'     => $slugDestinasi,
-                        'ulasan_awal'        => $destinasi['ulasan_terbaru'] ?? null,
-                        'rata_rating_awal'   => $destinasi['rata_rating'] ?? 0,
-                        'jumlah_ulasan_awal' => $destinasi['jumlah_ulasan'] ?? 0,
-                        'paginasi_ulasan'    => $destinasi['paginasi_ulasan'] ?? null,
-                    ]) ?>
-                <?php endif; ?>
-
                 <!-- Slot Komponen Rekomendasi 4 Layanan Mitra (Anggota 2) -->
                 <?php if (is_file(APPPATH . 'Views/components/rekomendasi_mitra.php')) : ?>
                     <?= view('components/rekomendasi_mitra', [
@@ -286,9 +274,9 @@ $versiJsHybrid     = $ambilVersiAset('js/peta-mitra-hybrid.js');
                 <?php endif; ?>
             </div>
 
-            <!-- Kolom Kanan (4 Kolom): Sticky Card Harga & Pemesanan Tiket (Anggota 4) -->
-            <aside class="lg:col-span-4 lg:sticky lg:top-24 space-y-4" data-animasi="naik" data-animasi-jeda="100">
-                <div class="bg-surface-container-lowest rounded-3xl p-6 border border-surface-variant/60 shadow-sm">
+            <!-- Kolom Kanan (4 Kolom): Kartu Harga, Pemesanan Tiket & Ulasan Wisatawan (Anggota 4) -->
+            <aside class="lg:col-span-4 space-y-6">
+                <div class="bg-surface-container-lowest rounded-3xl p-6 border border-surface-variant/60 shadow-sm" data-animasi="naik" data-animasi-jeda="100">
                     <div class="flex items-start justify-between gap-3 pb-4 border-b border-surface-variant/40">
                         <div>
                             <span class="font-label-caps text-label-caps text-outline uppercase block">
@@ -403,6 +391,18 @@ $versiJsHybrid     = $ambilVersiAset('js/peta-mitra-hybrid.js');
                         </div>
                     <?php endif; ?>
                 </div>
+
+                <!-- Komponen Ulasan & Rating Bintang (Anggota 4) -->
+                <?php if (is_file(APPPATH . 'Views/components/bagian_ulasan.php')) : ?>
+                    <?= view('components/bagian_ulasan', [
+                        'id_destinasi'       => $idDestinasi,
+                        'slug_destinasi'     => $slugDestinasi,
+                        'ulasan_awal'        => $destinasi['ulasan_terbaru'] ?? null,
+                        'rata_rating_awal'   => $destinasi['rata_rating'] ?? 0,
+                        'jumlah_ulasan_awal' => $destinasi['jumlah_ulasan'] ?? 0,
+                        'paginasi_ulasan'    => $destinasi['paginasi_ulasan'] ?? null,
+                    ]) ?>
+                <?php endif; ?>
             </aside>
 
         </div>

@@ -71,18 +71,18 @@ $bangunUrlHalamanUlasan = static function (int $nomorHalaman) use ($slug_destina
 $sudahMasuk = (int) session('id_pengguna') > 0;
 ?>
 
-<section id="ulasan" class="mt-12 pt-8 border-t border-surface-variant/50" aria-labelledby="judul-ulasan">
+<section id="ulasan" class="scroll-mt-24 bg-surface-container-lowest rounded-3xl p-6 border border-surface-variant/60 shadow-sm" aria-labelledby="judul-ulasan">
 
     <!-- Judul + ringkasan rating -->
-    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+    <div class="flex flex-col gap-3 mb-5 pb-4 border-b border-surface-variant/40">
         <div>
-            <h2 id="judul-ulasan" class="font-serif text-2xl font-semibold text-stone-900">Ulasan Wisatawan</h2>
-            <p class="text-sm text-stone-600 mt-1">Ditulis oleh pengunjung yang sudah datang langsung.</p>
+            <h2 id="judul-ulasan" class="font-serif text-xl font-semibold text-stone-900">Ulasan Wisatawan</h2>
+            <p class="text-xs text-stone-600 mt-1">Ditulis oleh pengunjung yang sudah datang langsung.</p>
         </div>
 
         <?php if ($jumlahUlasan > 0) : ?>
-            <div class="flex items-center gap-3">
-                <span class="text-3xl font-semibold text-stone-900 tabular-nums"><?= esc(number_format($rataRating, 1)) ?></span>
+            <div class="flex items-center gap-2.5">
+                <span class="text-2xl font-semibold text-stone-900 tabular-nums"><?= esc(number_format($rataRating, 1)) ?></span>
                 <div>
                     <div class="flex text-amber-600" aria-label="Rata-rata <?= esc(number_format($rataRating, 1)) ?> dari 5 bintang">
                         <?php for ($bintang = 1; $bintang <= 5; $bintang++) : ?>
@@ -94,7 +94,7 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
                                     $gayaIsi = "font-variation-settings: 'FILL' 0;";
                                 }
                             ?>
-                            <span class="material-symbols-outlined text-lg" style="<?= $gayaIsi ?>" aria-hidden="true">star</span>
+                            <span class="material-symbols-outlined text-base" style="<?= $gayaIsi ?>" aria-hidden="true">star</span>
                         <?php endfor; ?>
                     </div>
                     <p class="text-xs text-stone-500 tabular-nums"><?= esc(number_format($jumlahUlasan, 0, ',', '.')) ?> ulasan</p>
@@ -125,7 +125,7 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
 
     <!-- Form tulis ulasan -->
     <?php if ($sudahMasuk) : ?>
-        <form action="<?= base_url('ulasan/kirim') ?>" method="post" class="mb-10 rounded-2xl border border-stone-200 bg-white p-5">
+        <form action="<?= base_url('ulasan/kirim') ?>" method="post" class="mb-6 rounded-2xl border border-surface-variant/50 bg-surface-container-low p-4">
             <?= csrf_field() ?>
             <input type="hidden" name="id_destinasi" value="<?= esc((string) ($id_destinasi ?? '')) ?>">
             <input type="hidden" name="slug_destinasi" value="<?= esc((string) ($slug_destinasi ?? '')) ?>">
@@ -136,7 +136,7 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
                     <?php for ($bintang = 1; $bintang <= 5; $bintang++) : ?>
                         <label class="cursor-pointer rounded-lg p-1 text-stone-300 transition-colors hover:text-amber-500 focus-within:ring-2 focus-within:ring-primary-container">
                             <input type="radio" name="rating" value="<?= $bintang ?>" class="sr-only" required <?= old('rating') == $bintang ? 'checked' : '' ?>>
-                            <span class="material-symbols-outlined text-3xl" aria-hidden="true">star</span>
+                            <span class="material-symbols-outlined text-2xl" aria-hidden="true">star</span>
                             <span class="sr-only"><?= $bintang ?> bintang</span>
                         </label>
                     <?php endfor; ?>
@@ -144,7 +144,7 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
             </fieldset>
 
             <label for="komentar-ulasan" class="mb-2 block text-sm font-semibold text-stone-800">Komentar</label>
-            <textarea id="komentar-ulasan" name="komentar" rows="4" required minlength="10"
+            <textarea id="komentar-ulasan" name="komentar" rows="3" required minlength="10"
                       placeholder="Contoh: jalur tangga ke air terjun cukup curam, datang sebelum jam 9 supaya belum ramai."
                       class="w-full resize-none rounded-xl border border-stone-300 px-4 py-3 text-sm text-stone-800 placeholder:text-stone-500 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary-container"><?= esc((string) old('komentar')) ?></textarea>
             <p class="mt-1 text-xs text-stone-500">Minimal 10 karakter.</p>
@@ -157,10 +157,10 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
             </div>
         </form>
     <?php else : ?>
-        <div class="mb-10 flex flex-col items-start gap-3 border-l-4 border-primary-container bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p class="text-sm text-stone-700">Pernah ke sini? Masuk ke akunmu untuk memberi rating dan ulasan.</p>
+        <div class="mb-6 flex items-center justify-between gap-3 rounded-xl border-l-4 border-primary-container bg-surface-container-low px-4 py-3">
+            <p class="text-xs leading-relaxed text-stone-700">Pernah ke sini? Masuk ke akunmu untuk memberi rating dan ulasan.</p>
             <a href="<?= base_url('masuk') ?>"
-               class="rounded-lg border border-primary-container px-4 py-2 text-sm font-semibold text-primary-container transition hover:bg-primary-container hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container focus-visible:ring-offset-2">
+               class="shrink-0 rounded-lg border border-primary-container px-3.5 py-1.5 text-xs font-semibold text-primary-container transition hover:bg-primary-container hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container focus-visible:ring-offset-2">
                 Masuk
             </a>
         </div>
@@ -183,18 +183,18 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
                     $inisial      = mb_strtoupper(mb_substr($namaPengulas, 0, 1));
                     $nilaiBintang = (int) ($ulasan['rating'] ?? 0);
                 ?>
-                <li class="py-5">
-                    <div class="mb-2 flex items-start justify-between gap-3">
-                        <div class="flex items-center gap-3">
+                <li class="py-4">
+                    <div class="mb-2 flex items-start justify-between gap-2">
+                        <div class="flex min-w-0 items-center gap-3">
                             <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-surface-container text-sm font-semibold text-primary-container" aria-hidden="true">
                                 <?= esc($inisial) ?>
                             </span>
-                            <div>
-                                <p class="text-sm font-semibold text-stone-900"><?= esc($namaPengulas) ?></p>
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-semibold text-stone-900"><?= esc($namaPengulas) ?></p>
                                 <p class="text-xs text-stone-500 tabular-nums"><?= esc(date('d M Y', strtotime((string) ($ulasan['dibuat_pada'] ?? 'now')))) ?></p>
                             </div>
                         </div>
-                        <div class="flex text-amber-600" aria-label="Rating <?= esc((string) $nilaiBintang) ?> dari 5">
+                        <div class="flex shrink-0 text-amber-600" aria-label="Rating <?= esc((string) $nilaiBintang) ?> dari 5">
                             <?php for ($bintang = 1; $bintang <= 5; $bintang++) : ?>
                                 <?php
                                     if ($bintang <= $nilaiBintang) {
@@ -203,7 +203,7 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
                                         $gayaIsi = "font-variation-settings: 'FILL' 0;";
                                     }
                                 ?>
-                                <span class="material-symbols-outlined text-base" style="<?= $gayaIsi ?>" aria-hidden="true">star</span>
+                                <span class="material-symbols-outlined text-sm" style="<?= $gayaIsi ?>" aria-hidden="true">star</span>
                             <?php endfor; ?>
                         </div>
                     </div>
@@ -215,10 +215,10 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
         <!-- Navigasi paginasi 4 ulasan per halaman -->
         <?php if ($totalHalaman > 1) : ?>
             <?php
-                $halamanAwal  = max(1, $halamanSekarang - 2);
-                $halamanAkhir = min($totalHalaman, $halamanSekarang + 2);
+                $halamanAwal  = max(1, $halamanSekarang - 1);
+                $halamanAkhir = min($totalHalaman, $halamanSekarang + 1);
             ?>
-            <nav class="mt-6 pt-5 border-t border-stone-200 flex flex-wrap items-center justify-between gap-3" aria-label="Paginasi ulasan wisatawan">
+            <nav class="mt-5 pt-4 border-t border-stone-200 flex flex-col gap-2.5" aria-label="Paginasi ulasan wisatawan">
                 <p class="text-xs text-stone-500 tabular-nums">
                     Halaman <?= esc((string) $halamanSekarang) ?> dari <?= esc((string) $totalHalaman) ?>
                 </p>
@@ -226,27 +226,27 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
                 <div class="flex flex-wrap items-center gap-1.5">
                     <?php if ($halamanSekarang > 1) : ?>
                         <a href="<?= esc($bangunUrlHalamanUlasan($halamanSekarang - 1)) ?>"
-                           class="rounded-lg bg-surface-container px-3 py-1.5 text-sm font-medium text-stone-800 transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
+                           class="rounded-lg bg-surface-container px-2.5 py-1 text-xs font-medium text-stone-800 transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
                             Sebelumnya
                         </a>
                     <?php endif; ?>
 
                     <?php if ($halamanAwal > 1) : ?>
                         <a href="<?= esc($bangunUrlHalamanUlasan(1)) ?>"
-                           class="rounded-lg bg-surface-container px-3 py-1.5 text-sm font-medium text-stone-800 tabular-nums transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
+                           class="rounded-lg bg-surface-container px-2.5 py-1 text-xs font-medium text-stone-800 tabular-nums transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
                             1
                         </a>
                         <?php if ($halamanAwal > 2) : ?>
-                            <span class="px-1.5 text-sm text-stone-400" aria-hidden="true">…</span>
+                            <span class="px-1 text-xs text-stone-400" aria-hidden="true">…</span>
                         <?php endif; ?>
                     <?php endif; ?>
 
                     <?php for ($hal = $halamanAwal; $hal <= $halamanAkhir; $hal++) : ?>
                         <?php
                             if ($hal === $halamanSekarang) {
-                                $kelasTombol = 'rounded-lg bg-primary-container px-3 py-1.5 text-sm font-semibold text-white tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container';
+                                $kelasTombol = 'rounded-lg bg-primary-container px-2.5 py-1 text-xs font-semibold text-white tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container';
                             } else {
-                                $kelasTombol = 'rounded-lg bg-surface-container px-3 py-1.5 text-sm font-medium text-stone-800 tabular-nums transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container';
+                                $kelasTombol = 'rounded-lg bg-surface-container px-2.5 py-1 text-xs font-medium text-stone-800 tabular-nums transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container';
                             }
                         ?>
                         <a href="<?= esc($bangunUrlHalamanUlasan($hal)) ?>"
@@ -258,17 +258,17 @@ $sudahMasuk = (int) session('id_pengguna') > 0;
 
                     <?php if ($halamanAkhir < $totalHalaman) : ?>
                         <?php if ($halamanAkhir < $totalHalaman - 1) : ?>
-                            <span class="px-1.5 text-sm text-stone-400" aria-hidden="true">…</span>
+                            <span class="px-1 text-xs text-stone-400" aria-hidden="true">…</span>
                         <?php endif; ?>
                         <a href="<?= esc($bangunUrlHalamanUlasan($totalHalaman)) ?>"
-                           class="rounded-lg bg-surface-container px-3 py-1.5 text-sm font-medium text-stone-800 tabular-nums transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
+                           class="rounded-lg bg-surface-container px-2.5 py-1 text-xs font-medium text-stone-800 tabular-nums transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
                             <?= esc((string) $totalHalaman) ?>
                         </a>
                     <?php endif; ?>
 
                     <?php if ($halamanSekarang < $totalHalaman) : ?>
                         <a href="<?= esc($bangunUrlHalamanUlasan($halamanSekarang + 1)) ?>"
-                           class="rounded-lg bg-surface-container px-3 py-1.5 text-sm font-medium text-stone-800 transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
+                           class="rounded-lg bg-surface-container px-2.5 py-1 text-xs font-medium text-stone-800 transition hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container">
                             Berikutnya
                         </a>
                     <?php endif; ?>
